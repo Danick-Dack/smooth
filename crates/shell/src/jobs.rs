@@ -128,6 +128,8 @@ pub struct Copied {
     pub picture: Option<Picture>,
     /// A small version of a screenshot, to show at once.
     pub small: Option<Pixels>,
+    /// What the QR code says that somebody took a screenshot of.
+    pub code: Option<String>,
 }
 
 /// Reads what was copied, when told that something was. Programs may take their time to hand it over,
@@ -146,7 +148,7 @@ pub fn clips(link: &Link) -> Sender<()> {
             }
             // Asked first: the program may be gone once its picture has been read.
             let from = os::clipboard::owner_program().unwrap_or_default();
-            let plain = |kind| Some(Copied { kind, picture: None, small: None });
+            let plain = |kind| Some(Copied { kind, picture: None, small: None, code: None });
             let c = os::clipboard::read_changed(0, &mut sequence).and_then(|c| match c {
                 os::clipboard::Clip::Text(t) => plain(StashKind::Text(t)),
                 os::clipboard::Clip::Files(f) => plain(StashKind::Files(f)),
@@ -191,6 +193,16 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
         picture: Some(Picture { w: p.w, h: p.h, bytes: path.metadata().map_or(0, |m| m.len()), shot }),
         small: shot.then(|| p.shrink((p.w as f32 * k) as u32, (p.h as f32 * k) as u32)),
         kind: StashKind::Image(path.to_string_lossy().into_owned()),
+        code: shot.then(|| read_code(p)).flatten(),
+    })
+}
+/// A code somebody took a picture of is found in a smaller one too, and much sooner.
+fn read_code(p: &Pixels) -> Option<String> {
+    let step = (p.w.max(p.h) as usize).div_ceil(1600).max(1);
+    let w = p.w as usize;
+    smooth_core::qr::read(w / step, p.h as usize / step, |x, y| {
+        let i = (y * step * w + x * step) * 4;
+        ((p.bgra[i] as u32 + 2 * p.bgra[i + 1] as u32 + p.bgra[i + 2] as u32) / 4) as u8
     })
 }
 

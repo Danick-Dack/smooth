@@ -38,10 +38,12 @@ notification, a volume change, a microphone or camera in use, a login code to co
 - to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
 
 **What you copied** opens with <kbd>Win</kbd>+<kbd>V</kbd>: texts, links, colours, files, and pictures you can actually see.
-Type to search, arrows to choose, and <kbd>Enter</kbd> puts it right where you were typing. What you use often can be kept for good.
+Type to search, arrows to choose, and <kbd>Enter</kbd> puts it right where you were typing. Next to a link
+is its QR code, for the camera of your phone. What you use often can be kept for good.
 
 **A screenshot** flies into the pill and waits there for a few seconds. Drag it straight into a chat or a folder, or point at it for a
 closer look and draw on it. If you do nothing, it goes away by itself, and is in the list if you need it later.
+Take one of a QR code, and the pill shows what the code says. A link opens with a click, never by itself.
 
 ![The clipboard list and a screenshot in the pill](docs/images/clipboard.jpg)
 
