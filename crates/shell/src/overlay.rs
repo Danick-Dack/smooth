@@ -8,7 +8,7 @@ use crate::views;
 use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
-use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
+use smooth_compose::{Backdrop, Behind, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
 use smooth_core::config::{Edge, Glass, Island, Shadow};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
@@ -210,7 +210,7 @@ impl Overlay {
             bars,
             panels,
             touch,
-            style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), false)?,
+            style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
             wall: None,
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(show),
@@ -270,15 +270,28 @@ impl Overlay {
                 self.wall = Some(l);
                 Backdrop::Wallpaper(brush)
             }
+            None if st.cfg.look.glass == Glass::Liquid => {
+                let m = &self.m;
+                Behind::new(&self.gfx, self.show, (m.x, m.y, m.w, m.h)).map_or(Backdrop::Live, |b| Backdrop::Liquid(Rc::new(b)))
+            }
             None => Backdrop::Live,
         };
-        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), st.cfg.look.glass == Glass::Liquid && !solid)?;
+        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st))?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             s.redo(&cx, &self.style)?;
         }
         self.target = None;
+        self.look_behind();
         Ok(())
+    }
+
+    /// Other windows are behind the glass now, or in another order.
+    pub fn look_behind(&self) {
+        if let Backdrop::Liquid(b) = &self.style.backdrop {
+            let m = &self.m;
+            let _ = b.show(&smooth_platform::wins::behind((m.x, m.y, m.w, m.h)));
+        }
     }
 
     /// Keep maximised windows off the bar.
