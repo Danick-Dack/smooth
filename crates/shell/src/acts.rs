@@ -176,6 +176,7 @@ impl App {
             Act::StashCopy(id) => self.copy_item(id),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
+            Act::ReadText(p) => self.read_text(p),
             Act::StashPin(id) => {
                 if let Some(i) = self.st.stash.items.iter_mut().find(|i| i.id == id) {
                     i.pinned ^= true;
@@ -505,6 +506,12 @@ impl App {
             }
             tray::click(&t, c, x, y, RECT { left, top, right, bottom });
         }
+    }
+    fn read_text(&mut self, path: String) {
+        let here = self.here();
+        let Some(m) = util::monitors().into_iter().find(|m| m.id == here) else { return };
+        self.close(false);
+        crate::sheet::start(&self.link, path, (m.x, m.y, m.w, m.h));
     }
     pub fn copy(&self, t: &str) -> bool {
         // Automatic checks leave the user's clipboard alone.

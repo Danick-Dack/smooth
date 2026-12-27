@@ -1167,6 +1167,20 @@ impl App {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),
             Msg::Picked(p) => self.picked(p),
+            Msg::Found(Ok(f)) => {
+                let link = self.link.clone();
+                if let Err(e) = crate::sheet::show(&self.gfx, f, self.st.pal.accent, move |t| link.send(Msg::Read(t))) {
+                    self.say(tr("That did not work"), &e.message());
+                }
+            }
+            Msg::Found(Err(e)) => self.say(&e, ""),
+            Msg::Read(t) => {
+                if self.copy(&t) {
+                    let start = t.split_whitespace().collect::<Vec<_>>().join(" ");
+                    self.keep(StashKind::Text(t));
+                    self.say(tr("Copied"), &start.chars().take(120).collect::<String>());
+                }
+            }
         }
     }
 

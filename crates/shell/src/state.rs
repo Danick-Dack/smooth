@@ -188,6 +188,8 @@ pub enum Act {
     Sort(Sort),
     /// Draw on a picture.
     Edit(String),
+    /// Show this picture large, so that text can be taken from it.
+    ReadText(String),
     TodoDone(usize),
     TodoDelete(usize),
     NoteOpen(u32),

@@ -141,6 +141,11 @@ goes back to where it was before Start.
 of its own, so that the file can have a name that says something wherever it is dragged to. The folder is named after the
 picture, so the same one is never there twice. There is room for 60 pictures and 150 other things; what is kept for good does not count.
 
+Text in a picture is read by what Windows has for it (`platform/ocr.rs`), and nothing leaves the computer. Windows wants to be told the language, which a
+picture does not say, so each one the user has reads it, and line by line the reading that looks like something a person has written wins
+(`core/reading.rs`). `shell/sheet.rs` lays the picture over the screen. It is an ordinary window with a thread of its own, because it needs the mouse
+everywhere and is gone after a few seconds.
+
 Pasting is a short wait rather than an action. The thing goes on the clipboard, the window from before gets the keyboard back, and Ctrl+V is only
 pressed once that window has had it for a moment and *every key is up*. An Enter still held down would repeat in the other window, and in a chat that
 sends the message. If the window does not come, or runs as administrator, it stays with copying, and the pill says so.
