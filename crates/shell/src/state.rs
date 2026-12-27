@@ -661,7 +661,7 @@ impl State {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
-        } else if let Some((start, title, Some(link))) = self.next_event().filter(|e| e.2.is_some() && e.0 - self.now <= CALL) {
+        } else if let Some((start, title, Some(link))) = self.near_events().filter(|e| e.2.is_some() && e.0 - self.now <= CALL).max_by_key(|e| e.0) {
             // Nobody wants to look for the link while the others are waiting.
             Pill::Next(start, title.into(), Some(link.into()))
         } else if self.timer.is_some() {
@@ -713,12 +713,15 @@ impl State {
         t.windows.iter().any(|w| self.attention.contains(w))
             || !t.windows.is_empty() && self.agents.iter().flatten().any(|a| a.phase.waits() && self.agent_app(&a.id).is_some_and(|app| app.id == t.id))
     }
-    /// The first event starting within the hour, own ones included.
-    fn next_event(&self) -> Option<(i64, &str, Option<&str>)> {
+    /// What starts within the hour, own ones included: when, the title, and the address of its video call.
+    fn near_events(&self) -> impl Iterator<Item = (i64, &str, Option<&str>)> {
         let events = self.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str(), e.link.as_deref()));
         // Without a time they are kept at midnight.
         let own = self.own.iter().filter(|e| minutes(e.start) != 0).map(|e| (e.start, e.title.as_str(), smooth_core::ics::meeting(&e.title)));
-        events.chain(own).filter(|e| (self.now - 300..=self.now + 3600).contains(&e.0)).min_by_key(|e| e.0)
+        events.chain(own).filter(|e| (self.now - 300..=self.now + 3600).contains(&e.0))
+    }
+    fn next_event(&self) -> Option<(i64, &str, Option<&str>)> {
+        self.near_events().min_by_key(|e| e.0)
     }
     /// Events of one day, own ones included, in order: start, end, title, place, index of an own event.
     pub fn agenda(&self, day: Date) -> Vec<(i64, i64, String, String, Option<usize>)> {
@@ -796,6 +799,10 @@ mod tests {
         assert_eq!(st.pill(), Pill::Timer);
         st.now = d.at(14 * 60 + 41);
         assert!(matches!(st.pill(), Pill::Next(_, _, Some(_))));
+        // Something else that has just begun does not hide it.
+        st.own.push(OwnEvent { title: "Tea".into(), start: d.at(14 * 60 + 40), counted: false });
+        assert!(matches!(st.pill(), Pill::Next(_, _, Some(_))));
+        st.own.pop();
         st.timer = None;
         // One without a time is kept at midnight, and does not start then.
         st.now = d.at(23 * 60 + 30);

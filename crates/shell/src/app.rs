@@ -603,8 +603,8 @@ impl App {
             Tick::Pill => {
                 let now = Instant::now();
                 if let Some(t) = self.st.toast.as_mut().filter(|t| t.until <= now) {
-                    // Whoever is away for a moment finds it when they are back.
-                    if matches!(t.to, To::Begins(_)) && (self.game || util::idle_seconds() > 30) {
+                    // Whoever is away for a moment finds it when they are back. A game may be played without the mouse.
+                    if matches!(t.to, To::Begins(_)) && !self.game && util::idle_seconds() > 30 {
                         t.until = now + Duration::from_secs(30);
                     } else {
                         self.st.toast = None;
@@ -1637,7 +1637,7 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        st.volume_until.is_some_and(|t| t > now) || st.toast.as_ref().is_some_and(|t| t.until > now && (!full || matches!(t.to, To::Begins(_)))) || !full && (shot || code)
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
