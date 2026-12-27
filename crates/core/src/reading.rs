@@ -6,6 +6,8 @@ use serde_json::Value;
 pub struct Line {
     pub text: String,
     pub r: Rect,
+    /// Where its words are. In the text there is a space between them.
+    pub words: Vec<Rect>,
 }
 /// Lines that belong together.
 #[derive(Clone, Debug, PartialEq)]
@@ -111,6 +113,22 @@ pub fn plain(lines: &[Line]) -> String {
     out
 }
 
+/// What of the text somebody means who drags from here to there: every word that was touched. A click means the line.
+pub fn picked(lines: &[Line], from: (f32, f32), to: (f32, f32)) -> Vec<Line> {
+    let (x, y) = (from.0.min(to.0), from.1.min(to.1));
+    let (right, bottom) = (from.0.max(to.0), from.1.max(to.1));
+    let touched = |r: &Rect| r.x <= right && r.right() >= x && r.y <= bottom && r.bottom() >= y;
+    if right - x < 5.0 && bottom - y < 5.0 {
+        return lines.iter().find(|l| touched(&l.r)).cloned().into_iter().collect();
+    }
+    let part = |l: &Line| {
+        let (text, words): (Vec<&str>, Vec<Rect>) = l.text.split(' ').zip(&l.words).filter(|w| touched(w.1)).unzip();
+        let (first, last) = (words.first()?, words.last()?);
+        Some(Line { text: text.join(" "), r: rect(first.x, l.r.y, last.right() - first.x, l.r.h), words })
+    };
+    lines.iter().filter_map(part).collect()
+}
+
 /// Where to send the forms of `ask`. The text itself never becomes part of an address.
 pub fn translator(to: &str) -> String {
     let to = match to {
@@ -149,7 +167,27 @@ pub fn answer(json: &str, n: usize) -> Option<Vec<(String, String)>> {
 mod tests {
     use super::*;
     fn l(text: &str, x: f32, y: f32) -> Line {
-        Line { text: text.into(), r: rect(x, y, text.chars().count() as f32 * 8.0, 16.0) }
+        let mut at = x;
+        let word = |w: &str| {
+            let r = rect(at, y, w.chars().count() as f32 * 8.0, 16.0);
+            at = r.right() + 8.0;
+            r
+        };
+        let words = text.split(' ').map(word).collect();
+        Line { text: text.into(), r: rect(x, y, text.chars().count() as f32 * 8.0, 16.0), words }
+    }
+    #[test]
+    fn takes_the_words_that_were_dragged_over() {
+        let v = [l("Order number 4815", 0.0, 0.0), l("Total 99", 0.0, 20.0), l("Menu", 400.0, 0.0)];
+        let text = |from, to| plain(&picked(&v, from, to));
+        assert_eq!(text((60.0, 8.0), (130.0, 9.0)), "number 4815");
+        assert_eq!(text((130.0, 9.0), (60.0, 8.0)), "number 4815", "to the left as well");
+        assert_eq!(text((50.0, 4.0), (200.0, 30.0)), "number 4815\n99", "not the other column");
+        assert_eq!(text((60.0, 25.0), (61.0, 25.0)), "Total 99", "a click takes the line");
+        assert_eq!(text((300.0, 0.0), (302.0, 1.0)), "");
+        assert_eq!(text((200.0, 40.0), (390.0, 90.0)), "");
+        let one = &picked(&v, (60.0, 8.0), (130.0, 9.0))[0];
+        assert_eq!((one.r.x, one.r.right(), one.words.len()), (48.0, 136.0, 2));
     }
     #[test]
     fn believes_the_reader_that_makes_sense() {

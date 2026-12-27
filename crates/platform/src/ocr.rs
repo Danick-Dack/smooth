@@ -55,8 +55,9 @@ fn lines(engine: &OcrEngine, bmp: &SoftwareBitmap, k: f32) -> Result<Vec<Line>> 
                     o.r = rect(o.r.x, y, r.right() - o.r.x, o.r.bottom().max(r.bottom()) - y);
                     o.text += " ";
                     o.text += &t;
+                    o.words.push(r);
                 }
-                _ => out.extend(run.replace(Line { text: t, r })),
+                _ => out.extend(run.replace(Line { text: t, r, words: vec![r] })),
             }
         }
         out.extend(run);

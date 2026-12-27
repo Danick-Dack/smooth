@@ -66,7 +66,9 @@ pub enum Msg {
     /// Artist and title, and the words, if there are any.
     Lyrics((String, String), smooth_core::lyrics::Lines),
     /// The text in a picture.
-    Read(Result<String, String>),
+    /// The text in a picture, and what was chosen of it.
+    Found(Result<crate::sheet::Found, String>),
+    Read(String),
     Translated(Result<crate::translate::Done, String>),
     /// The threads of T3 Code and the sessions of Claude Code, if they could be read.
     Agents(Option<Vec<Agent>>),
@@ -422,18 +424,6 @@ pub fn lyrics(link: &Link, song: (String, String), duration: f64) {
         let (artist, title) = smooth_core::lyrics::clean(&song.0, &song.1);
         let found = os::web::get(&smooth_core::lyrics::url(&artist, &title)).ok().and_then(|t| smooth_core::lyrics::choose(&t, duration));
         link.send(Msg::Lyrics(song, found.unwrap_or_default()));
-    });
-}
-/// Find the text in a picture.
-pub fn read_text(link: &Link, path: String) {
-    let link = link.clone();
-    thread("read", move || {
-        let lines = os::image::load(&path, 0).and_then(|p| os::ocr::read(&p));
-        link.send(Msg::Read(match lines {
-            Ok(l) if l.is_empty() => Err(tr("No text found").into()),
-            Ok(l) => Ok(smooth_core::reading::plain(&l)),
-            Err(_) => Err(tr("Windows has no text recognition for your languages").into()),
-        }));
     });
 }
 /// Reads the limits the tools left on this computer, and whatever else the settings name.

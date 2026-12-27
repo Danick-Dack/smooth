@@ -1,20 +1,16 @@
 //! The screen in another language: a picture of it, with every text replaced where it stands.
 use crate::jobs::{Link, Msg};
+use crate::sheet;
 use smooth_compose::{Align, Bitmap, Gfx, Painter, TextStyle};
 use smooth_core::color::Color;
 use smooth_core::i18n::tr;
 use smooth_core::reading::{self, Block};
 use smooth_core::{rect, Rect};
 use smooth_platform::image::Pixels;
-use smooth_platform::util::{foreground, thread};
+use smooth_platform::util::thread;
 use smooth_platform::{ocr, web};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use windows::core::*;
-use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Dwm::DwmFlush;
-use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub struct Done {
     pub at: (i32, i32),
@@ -102,7 +98,7 @@ pub fn paint(gfx: &Gfx, d: &Done) -> Result<Pixels> {
         for (i, (block, text)) in d.blocks.iter().enumerate() {
             write(p, d, i, block, text);
         }
-        badge(p);
+        sheet::badge(p, tr("Translated by Google. A click or any key closes"));
     })?;
     Ok(Pixels { w, h, bgra })
 }
@@ -125,76 +121,6 @@ fn write(p: &mut Painter, d: &Done, i: usize, b: &Block, text: &str) {
     p.fill(rect(b.r.x - 4.0, top - 2.0, b.r.w.max(place.w) + 8.0, b.r.bottom().max(place.bottom()) - top + 4.0), 5.0, back);
     p.text(text, rect(place.x, place.y, room.max(place.w), place.h + 2.0), TextStyle { size, weight: 400, align: Align::Left, color: ink, wrap: true });
 }
-fn badge(p: &mut Painter) {
-    let t = tr("Translated by Google. A click or any key closes");
-    let w = p.measure(t, 14.0, 600) + 44.0;
-    let r = rect((p.area().w - w) / 2.0, 22.0, w, 40.0);
-    p.fill(r, 20.0, Color::BLACK.alpha(0.82));
-    p.stroke(r, 20.0, 1.0, Color::WHITE.alpha(0.22));
-    p.text(t, r, TextStyle { size: 14.0, weight: 600, align: Align::Center, color: Color::WHITE, wrap: false });
-}
-
-unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    unsafe {
-        match m {
-            WM_PAINT => {
-                let mut ps = PAINTSTRUCT::default();
-                let dc = BeginPaint(h, &mut ps);
-                // SAFETY: `show` keeps the picture until this window is gone.
-                if let Some(p) = (GetWindowLongPtrW(h, GWLP_USERDATA) as *const Pixels).as_ref() {
-                    let (w, h) = (p.w as i32, p.h as i32);
-                    let info = BITMAPINFO {
-                        bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() },
-                        ..Default::default()
-                    };
-                    StretchDIBits(dc, 0, 0, w, h, 0, 0, w, h, Some(p.bgra.as_ptr() as _), &info, DIB_RGB_COLORS, SRCCOPY);
-                }
-                let _ = EndPaint(h, &ps);
-                LRESULT(0)
-            }
-            WM_KEYDOWN | WM_SYSKEYDOWN | WM_LBUTTONUP | WM_RBUTTONUP | WM_KILLFOCUS | WM_CLOSE => {
-                PostQuitMessage(0);
-                LRESULT(0)
-            }
-            _ => DefWindowProcW(h, m, w, l),
-        }
-    }
-}
-
-/// Lay it over the screen until the user has seen enough.
-pub fn show(at: (i32, i32), p: Pixels) {
-    thread("translation", move || unsafe {
-        let class = w!("SmoothTranslation");
-        let module = GetModuleHandleW(None).unwrap_or_default();
-        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: module.into(), lpszClassName: class, hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(), ..Default::default() });
-        let style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED;
-        let Ok(h) = CreateWindowExW(style, class, w!("Smooth"), WS_POPUP, at.0, at.1, p.w as i32, p.h as i32, None, None, Some(module.into()), None) else { return };
-        SetWindowLongPtrW(h, GWLP_USERDATA, &p as *const Pixels as isize);
-        let shade = |a: f32| {
-            let _ = SetLayeredWindowAttributes(h, COLORREF(0), (a * 255.0) as u8, LWA_ALPHA);
-            let _ = DwmFlush();
-        };
-        shade(0.0);
-        let _ = ShowWindow(h, SW_SHOW);
-        foreground(h);
-        let _ = UpdateWindow(h);
-        let since = std::time::Instant::now();
-        loop {
-            let t = (since.elapsed().as_secs_f32() / 0.16).min(1.0);
-            shade(1.0 - (1.0 - t).powi(3));
-            if t >= 1.0 {
-                break;
-            }
-        }
-        let mut m = MSG::default();
-        while GetMessageW(&mut m, None, 0, 0).as_bool() {
-            let _ = TranslateMessage(&m);
-            DispatchMessageW(&m);
-        }
-        let _ = DestroyWindow(h);
-    });
-}
-
 #[cfg(test)]
 mod tests {
     /// Reads and translates the picture in `SMOOTH_PICTURE`, and writes the result beside it.

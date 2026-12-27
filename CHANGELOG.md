@@ -3,6 +3,17 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.0
+
+### New
+
+- Liquid glass is real glass now: you see what is behind it, live, and its thick edges bend the picture.
+- *Copy the text* on a screenshot shows it large. Drag over the words you need and they are copied. Enter copies all of them.
+
+### Better
+
+- The limits of the AI say what is used, like Claude itself. What is left is still there, under Settings → AI limits.
+
 ## 0.7.0
 
 This edition comes from the fork Danick-Dack/smooth, and so do its updates.

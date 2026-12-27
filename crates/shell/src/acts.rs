@@ -176,7 +176,7 @@ impl App {
             Act::StashCopy(id) => self.copy_item(id),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
-            Act::ReadText(p) => jobs::read_text(&self.link, p),
+            Act::ReadText(p) => self.read_text(p),
             Act::Translate => self.translate(),
             Act::ClaudeHooks(on) => {
                 match crate::install::claude_hook(on) {
@@ -525,6 +525,13 @@ impl App {
             }
             tray::click(&t, c, x, y, RECT { left, top, right, bottom });
         }
+    }
+    /// Show this picture large, so that text can be taken from it.
+    fn read_text(&mut self, path: String) {
+        let here = self.here();
+        let Some(m) = util::monitors().into_iter().find(|m| m.id == here) else { return };
+        self.close(false);
+        crate::sheet::start(&self.link, path, (m.x, m.y, m.w, m.h));
     }
     /// Read the screen the user is at, and show it in their language.
     pub fn translate(&mut self) {

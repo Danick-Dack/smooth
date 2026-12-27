@@ -583,3 +583,4 @@ Artist and title go to lrclib.net = Орындаушы мен атауы lrclib.
 Translate the screen into = Экранды мына тілге аудару
 Win+Shift+T. The text on it goes to Google = Win+Shift+T. Экрандағы мәтін Google-ға жіберіледі
 Translate = Аудару
+Drag over the text to copy it. Enter copies all of it, Esc closes = Мәтінді тінтуірмен белгілеңіз, ол көшіріледі. Enter — бәрі, Esc — жабу

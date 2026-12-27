@@ -580,3 +580,4 @@ Artist and title go to lrclib.net = Исполнитель и название �
 Translate the screen into = Переводить экран на
 Win+Shift+T. The text on it goes to Google = Win+Shift+T. Текст с экрана уходит в Google
 Translate = Перевод
+Drag over the text to copy it. Enter copies all of it, Esc closes = Выделите текст мышью, и он скопируется. Enter — весь, Esc — закрыть

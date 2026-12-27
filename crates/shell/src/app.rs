@@ -1154,19 +1154,25 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
-            Msg::Read(Ok(t)) => {
+            Msg::Found(Ok(f)) => {
+                let link = self.link.clone();
+                if let Err(e) = crate::sheet::show(&self.gfx, f, self.st.pal.accent, move |t| link.send(Msg::Read(t))) {
+                    self.say(tr("That did not work"), &e.message());
+                }
+            }
+            Msg::Found(Err(e)) => self.say(&e, ""),
+            Msg::Read(t) => {
                 if self.copy(&t) {
                     let start = t.split_whitespace().collect::<Vec<_>>().join(" ");
                     self.keep(StashKind::Text(t));
                     self.say(tr("Text copied"), &start.chars().take(120).collect::<String>());
                 }
             }
-            Msg::Read(Err(e)) => self.say(&e, ""),
             Msg::Translated(Ok(d)) => {
                 self.st.toast = None;
                 self.dirty |= topic::NOTES;
                 match crate::translate::paint(&self.gfx, &d) {
-                    Ok(p) => crate::translate::show(d.at, p),
+                    Ok(p) => crate::sheet::lay(d.at, p, vec![], self.st.pal.accent, |_| ()),
                     Err(e) => self.say(tr("That did not work"), &e.message()),
                 }
             }

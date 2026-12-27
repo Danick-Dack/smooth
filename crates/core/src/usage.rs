@@ -413,8 +413,8 @@ mod tests {
         let plan = newest_codex(&[(130, line), (119, fresh)], Some(100), read).unwrap();
         assert_eq!(plan.seen, 115);
         let ai = Ai::default();
-        let left = |which| (ai.shown(plan.main(which, 120).unwrap().used / 100.0) * 100.0).round() as i32;
-        assert_eq!((left(Number::Session), left(Number::Week)), (47, 92));
+        let used = |which| (ai.shown(plan.main(which, 120).unwrap().used / 100.0) * 100.0).round() as i32;
+        assert_eq!((used(Number::Session), used(Number::Week)), (53, 8));
     }
     #[test]
     fn unrelated_session_events_are_not_usage_readings() {

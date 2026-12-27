@@ -50,6 +50,18 @@ cheapest that still looks like glass) and *solid* (also used when Windows is tol
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 
+*Liquid* glass is clear and bends what is behind it along its edges. The host backdrop is no help there: it is blurred beyond recognition, and the
+compositor refuses to transform it. So `compose/behind.rs` puts the view together from a live picture of each window behind the glass and one of the desktop,
+the same undocumented call that rounds the previews (ordinal 147). They are visuals of DirectComposition, so the compositor is made to accept those; if
+that fails, everything goes on with the usual one, and liquid glass is live glass. The lens is a stack of rings, each a little further inside, showing the
+view scaled a little less about the middle of the glass. All of it is expressions of the five numbers again.
+
+- What the windows show is up to date by itself, and nothing runs while they stand still. Windows also has one picture of *all* windows (ordinal 163), which
+  would be simpler, but with that on screen the compositor draws every frame, forever.
+- Which windows there are, and where, is told by the events the bar hears anyway, and looked up every two seconds. A menu that pops up
+  behind the glass can be that late.
+- A window hidden by another one is left out, and the view is half as fine as the screen, which nobody can tell once it is softened.
+
 ## Movement
 
 `motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is
@@ -213,7 +225,7 @@ The parser accepts any bytes without panicking.
 Plan limits are read, never asked for. `core/usage.rs` turns each source into the same accounts: the files T3 Code refreshes in
 `~/.t3/caches` (only the limits; the rest of those files is left alone), the sessions Codex writes down, what Claude Code hands to its status
 line, the history the Claude app keeps of its percentages (without when they start over; that is taken from another reading if one knows), and files or addresses in a format of our own. The same account from two sources is one account, with the newer numbers. An
-account T3 Code has not refreshed for a day longer than the others is a leftover and is not shown. Numbers, bars and rings say what is left, unless the settings ask for what is used.
+account T3 Code has not refreshed for a day longer than the others is a leftover and is not shown. Numbers, bars and rings say what is used, as Claude itself does, unless the settings ask for what is left.
 
 The agents of T3 Code come from its database, `userdata/statev2.sqlite`. It is opened read-only and only for the length of one query (3 ms on a
 database of 1.2 GB), because T3 Code replaces the file when it tidies up, and only after its write-ahead log has changed. The query asks for
