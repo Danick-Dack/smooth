@@ -220,8 +220,9 @@ fn rows(l: &mut List, p: Page) {
             l.pick(
                 tr("Background"),
                 tr("Live blurs what is behind; wallpaper costs less"),
-                picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
+                picks!(cfg.look.glass, look.glass; tr("Liquid") => Glass::Liquid, tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
             );
+            l.pick(tr("Shadows"), "", picks!(cfg.look.shadow, look.shadow; tr("Soft") => Shadow::Soft, tr("Deep") => Shadow::Deep, tr("Off") => Shadow::Off));
             l.pick(
                 tr("Save power"),
                 tr("Lighter on slow computers"),
@@ -323,10 +324,11 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; tr("4 s") => 4, tr("6 s") => 6, tr("10 s") => 10, tr("20 s") => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
-            l.section("T3 Code");
+            l.section(tr("Agents"));
+            l.switch("Claude Code", tr("The pill shows what it does. Adds hooks to its settings"), st.claude_hooks, Act::ClaudeHooks(!st.claude_hooks));
             l.pick(
-                tr("Agents"),
-                if st.found.t3.is_some() { tr("The pill tells, a click opens the thread") } else { tr("T3 Code is not on this computer") },
+                tr("Tell me"),
+                if st.claude_hooks || st.found.t3.is_some() { tr("The pill tells, a click opens it") } else { tr("Neither Claude Code nor T3 Code is connected") },
                 picks!(cfg.alerts.agents, alerts.agents; tr("Off") => Agents::Off, tr("When needed") => Agents::Needed, tr("Also when done") => Agents::All),
             );
             l.section(tr("From other programs"));
@@ -360,6 +362,7 @@ fn rows(l: &mut List, p: Page) {
                 ("Win + B", tr("Apps in the background")),
                 ("Win + V", tr("What you copied")),
                 ("Win + Ctrl + V", tr("Sound")),
+                ("Win + Shift + T", tr("Translate the screen")),
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),
                 ("Esc", tr("Close")),
@@ -385,6 +388,7 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             let (now, sub) = match (cfg.ai.claude, st.claude_ready, st.found.claude) {
+                (true, now, _) if st.found.signed_out => (if now { Claude::Code } else { Claude::App }, tr("Sign in again to see exact limits: claude auth login")),
                 (true, true, _) => (Claude::Code, tr("Connected: limits update while you use it")),
                 (true, _, true) => (Claude::App, tr("Claude Code also tells when limits start over")),
                 (false, _, true) => (Claude::Off, tr("Nothing is read")),
@@ -445,6 +449,11 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             l.pick(tr("Units"), "", picks!(cfg.weather.units, weather.units; "°C" => Units::Celsius, "°F" => Units::Fahrenheit));
+            l.section(tr("Music and translation"));
+            l.toggle(tr("Words of the song in the pill"), tr("Artist and title go to lrclib.net"), cfg.feeds.lyrics, |c| c.feeds.lyrics ^= true);
+            let to = smooth_core::i18n::find(&cfg.feeds.translate_to).map_or(tr("Auto"), |l| l.name());
+            let widest = smooth_core::i18n::locales().iter().map(|x| l.ui.p.measure(x.name(), 13.0, 600)).fold(0.0, f32::max);
+            l.select(tr("Translate the screen into"), tr("Win+Shift+T. The text on it goes to Google"), to, widest, Menu::TranslateTo);
             l.section(tr("Calendars"));
             for (i, u) in cfg.feeds.calendars.iter().enumerate() {
                 l.button(

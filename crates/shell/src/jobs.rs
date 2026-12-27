@@ -61,7 +61,14 @@ pub enum Msg {
     Fetched(f32),
     /// It is in place, or what went wrong.
     Updated(Result<(), String>),
-    /// The threads of T3 Code, if they could be read.
+    /// What Claude went to in the last days.
+    Work(smooth_core::work::Week),
+    /// Artist and title, and the words, if there are any.
+    Lyrics((String, String), smooth_core::lyrics::Lines),
+    /// The text in a picture.
+    Read(Result<String, String>),
+    Translated(Result<crate::translate::Done, String>),
+    /// The threads of T3 Code and the sessions of Claude Code, if they could be read.
     Agents(Option<Vec<Agent>>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
@@ -386,6 +393,8 @@ pub struct Found {
     pub t3: Option<usize>,
     /// The Claude app writes its limits down here.
     pub claude: bool,
+    /// Claude Code has to be signed in again before it can tell the limits.
+    pub signed_out: bool,
     /// Accounts in each source of one's own.
     pub own: Vec<usize>,
 }
@@ -401,7 +410,30 @@ pub fn agents(link: &Link) {
     let link = link.clone();
     thread("agents", move || {
         let rows = os::agents::root().and_then(|r| os::agents::read(&r));
-        link.send(Msg::Agents(rows.map(|r| smooth_core::agents::agents(&r))));
+        let claude = crate::claude::agents();
+        let t3 = rows.map(|r| smooth_core::agents::agents(&r));
+        link.send(Msg::Agents(if t3.is_none() && claude.is_empty() { None } else { Some(t3.into_iter().flatten().chain(claude).collect()) }));
+    });
+}
+/// Look for the words of a song.
+pub fn lyrics(link: &Link, song: (String, String), duration: f64) {
+    let link = link.clone();
+    thread("lyrics", move || {
+        let (artist, title) = smooth_core::lyrics::clean(&song.0, &song.1);
+        let found = os::web::get(&smooth_core::lyrics::url(&artist, &title)).ok().and_then(|t| smooth_core::lyrics::choose(&t, duration));
+        link.send(Msg::Lyrics(song, found.unwrap_or_default()));
+    });
+}
+/// Find the text in a picture.
+pub fn read_text(link: &Link, path: String) {
+    let link = link.clone();
+    thread("read", move || {
+        let lines = os::image::load(&path, 0).and_then(|p| os::ocr::read(&p));
+        link.send(Msg::Read(match lines {
+            Ok(l) if l.is_empty() => Err(tr("No text found").into()),
+            Ok(l) => Ok(smooth_core::reading::plain(&l)),
+            Err(_) => Err(tr("Windows has no text recognition for your languages").into()),
+        }));
     });
 }
 /// Reads the limits the tools left on this computer, and whatever else the settings name.
@@ -412,7 +444,11 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
         let app = claude_app_file();
         let claude = app.is_some();
         let mut all = vec![];
+        let mut signed_out = false;
         if cfg.claude {
+            let (plan, out) = crate::claude::limits();
+            signed_out = out;
+            all.extend(plan);
             all.extend(std::fs::read_to_string(&f).ok().and_then(|t| usage::claude(&t, age(&f)?)));
             all.extend(app.and_then(claude_app));
         }
@@ -426,7 +462,7 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
         // It reads all accounts together, so one that stayed behind was removed there.
         let newest = t3.iter().map(|p| p.seen).max().unwrap_or(0);
         t3.retain(|p| p.seen > newest - 86400);
-        let mut found = Found { codex_since, t3: files.map(|_| t3.len()), claude, own: vec![] };
+        let mut found = Found { codex_since, t3: files.map(|_| t3.len()), claude, signed_out, own: vec![] };
         if cfg.t3 {
             all.extend(t3);
         }

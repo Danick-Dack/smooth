@@ -124,7 +124,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             }
             Pill::Agents => match st.busy_agents()[..] {
                 [a] => (format!("{}: {}", a.title, doing(a.phase)), Act::Agent(a.id.clone())),
-                _ => ("T3 Code".into(), st.t3().map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
+                ref l => (tr("Agents").into(), l.first().and_then(|a| st.agent_app(&a.id)).map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
             },
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
@@ -567,7 +567,7 @@ fn pill(f: &mut Flow, st: &State) {
             let Some(a) = list.first() else { return };
             let waits = a.phase.waits();
             f.gap(11.0);
-            f.add(26.0, |ui, r| match st.t3() {
+            f.add(26.0, |ui, r| match st.agent_app(&a.id) {
                 Some(a) => ui.picture(&IconRef::App(a.id.clone()), r.center(26.0, 26.0)),
                 None => ui.p.icon(g::CODE, r, 16.0, c.dim),
             });
@@ -599,6 +599,18 @@ fn pill(f: &mut Flow, st: &State) {
                 }
             });
             f.gap(10.0);
+            if let Some((line, _)) = st.sung() {
+                // One width for all lines, or the pill would never rest.
+                f.add(290.0, |ui, r| {
+                    let song = if t.artist.is_empty() { t.title.clone() } else { format!("{} · {}", t.title, t.artist) };
+                    ui.text(&song, rect(r.x, 5.0, r.w, 16.0), 11.0, 400, c.dim);
+                    ui.text(line, rect(r.x, 21.0, r.w, 20.0), 13.5, 600, c.text);
+                });
+                f.gap(14.0);
+                f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
+                f.gap(16.0);
+                return;
+            }
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
             let shown = w.clamp(60.0, 210.0);
             f.add(shown, |ui, r| {

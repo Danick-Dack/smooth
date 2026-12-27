@@ -41,11 +41,14 @@ pub struct GlassStyle {
     pub backdrop: Backdrop,
     pub shadow: CompositionNineGridBrush,
     pub shadow_reach: f32,
+    /// Thick glass whose edges catch the light.
+    pub liquid: bool,
+    pub scale: f32,
 }
 
 impl GlassStyle {
-    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32) -> Result<GlassStyle> {
-        let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
+    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32, liquid: bool) -> Result<GlassStyle> {
+        let (reach, corner) = ((56.0 * scale).round(), (22.0 * scale).round());
         let inset = reach + corner;
         let n = (inset * 2.0) as u32 + 2;
         let px = shadow_pixels(n, reach, corner, strength);
@@ -55,7 +58,7 @@ impl GlassStyle {
         let nine = gfx.compositor.CreateNineGridBrush()?;
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
+        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach, liquid, scale })
     }
 }
 
@@ -68,14 +71,20 @@ fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
             let (px, py) = ((x as f32 + 0.5 - half).abs(), (y as f32 + 0.5 - half).abs());
             let (qx, qy) = (px - edge + corner, py - edge + corner);
             let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner;
-            // A wide soft fall-off plus a tight contact shadow.
-            let soft = (1.0 - (d / reach + 0.12).clamp(0.0, 1.0)).powi(3) * 0.62;
-            let tight = (1.0 - (d / (reach * 0.22)).clamp(0.0, 1.0)).powi(2) * 0.30;
-            let a = ((soft + tight) * strength).clamp(0.0, 1.0);
+            let a = (shade(d / reach) * strength).clamp(0.0, 1.0);
             out.extend_from_slice(&[0, 0, 0, (a * 255.0).round() as u8]);
         }
     }
     out
+}
+
+/// How dark the shadow is, `d` of its reach away from the edge of the glass. Two blurred boxes, a wide one and a
+/// closer one: like a real shadow it has no line where it begins and none where it ends.
+fn shade(d: f32) -> f32 {
+    // A step blurred by a Gaussian, by its logistic likeness.
+    let blurred = |sigma: f32| 1.0 / (1.0 + (1.7 * d / sigma).exp());
+    let end = (1.0 - d).clamp(0.0, 1.0).min(0.25) * 4.0;
+    (blurred(0.30) * 0.44 + blurred(0.10) * 0.14) * end
 }
 
 /// Where a piece of glass is, in physical pixels of its overlay. `ax`/`ay` say which point of it
@@ -94,6 +103,8 @@ pub struct Glass {
     tint: SpriteVisual,
     shadow: SpriteVisual,
     rim: ShapeVisual,
+    /// The thickness of liquid glass: soft lines along the edge, inside it.
+    edge: ShapeVisual,
     /// Clipped to the shape; its origin is the overlay's origin.
     pub content: ContainerVisual,
     /// Not clipped; its origin is the overlay's origin too.
@@ -107,6 +118,23 @@ pub struct Glass {
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
 }
+
+/// How wide the lines of a liquid edge are, and how bright. Half of each lies outside and is cut off. There are many
+/// faint ones, or the eye would see steps.
+const EDGE: [(f32, f32); 12] = [
+    (2.0, 0.10),
+    (4.0, 0.06),
+    (6.0, 0.045),
+    (8.0, 0.035),
+    (11.0, 0.028),
+    (14.0, 0.022),
+    (17.0, 0.018),
+    (20.0, 0.014),
+    (24.0, 0.011),
+    (28.0, 0.009),
+    (32.0, 0.007),
+    (36.0, 0.005),
+];
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
 
@@ -144,6 +172,13 @@ impl Glass {
             v.StartAnimation(h!("Size"), &size)?;
             body.Children()?.InsertAtTop(v)?;
         }
+        let edge = c.CreateShapeVisual()?;
+        edge.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
+        for _ in EDGE {
+            edge.Shapes()?.Append(&c.CreateSpriteShapeWithGeometry(&geo)?)?;
+        }
+        edge.SetIsVisible(false)?;
+        body.Children()?.InsertAtTop(&edge)?;
         let content = c.CreateContainerVisual()?;
         body.Children()?.InsertAtTop(&content)?;
         let above = c.CreateContainerVisual()?;
@@ -158,6 +193,8 @@ impl Glass {
         shape.SetStrokeThickness(1.0)?;
         rim.Shapes()?.Append(&shape)?;
 
+        // What stands higher throws more shadow: an island little, a panel all of it.
+        shadow.StartAnimation(h!("Opacity"), &expr(h!("Clamp(0.5 + g.h / 700, 0.5, 1)"))?)?;
         let kids = root.Children()?;
         kids.InsertAtTop(&shadow)?;
         kids.InsertAtTop(&body)?;
@@ -172,6 +209,7 @@ impl Glass {
             tint,
             shadow,
             rim,
+            edge,
             content,
             above,
             anchor: Cell::new((0.0, 0.0)),
@@ -223,7 +261,7 @@ impl Glass {
             let live = matches!(s.backdrop, Backdrop::Live);
             if live {
                 let src = CompositionEffectSourceParameter::Create(h!("below"))?;
-                let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, s.shadow_reach * 0.6))?.CreateBrush()?;
+                let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, 20.0 * s.scale))?.CreateBrush()?;
                 brush.SetSourceParameter(h!("below"), &c.CreateBackdropBrush()?)?;
                 f.SetBrush(&brush)?;
             }
@@ -247,22 +285,41 @@ impl Glass {
         tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
         self.tint.SetBrush(&tint)?;
 
-        let rim = c.CreateLinearGradientBrush()?;
-        rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-        rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
+        let gradient = |to: (f32, f32), stops: &[(f32, Color)]| -> Result<CompositionLinearGradientBrush> {
+            let b = c.CreateLinearGradientBrush()?;
+            b.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+            b.SetEndPoint(Vector2 { X: to.0, Y: to.1 })?;
+            for (at, col) in stops {
+                b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(*at, ui_color(*col))?)?;
+            }
+            Ok(b)
+        };
+        // Light falls in from the top left and leaves at the bottom right, where it gathers once more.
+        let shine = |k: f32| {
+            let w = |a: f32| Color::WHITE.alpha((a * k).min(1.0));
+            [(0.0, w(1.0)), (0.28, w(0.22)), (0.55, w(0.06)), (0.8, w(0.25)), (1.0, w(0.8))]
+        };
+        let rim = if s.liquid { gradient((1.0, 1.0), &shine(if p.dark { 0.75 } else { 1.0 }))? } else { gradient((0.0, 1.0), &[(0.0, p.rim), (1.0, p.rim.alpha(p.rim.a * 0.3))])? };
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
+        self.edge.SetIsVisible(s.liquid)?;
+        if s.liquid {
+            for (i, (wide, bright)) in EDGE.iter().enumerate() {
+                let line = self.edge.Shapes()?.GetAt(i as u32)?.cast::<CompositionSpriteShape>()?;
+                line.SetStrokeThickness(wide * s.scale)?;
+                line.SetStrokeBrush(&gradient((1.0, 1.0), &shine(if p.dark { *bright } else { bright * 2.2 }))?)?;
+            }
+        }
 
         self.shadow.SetBrush(&s.shadow)?;
         let r = s.shadow_reach;
-        self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
+        self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (8.0 * s.scale).round())))?)?;
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
         self.rim.SetSize(s)?;
+        self.edge.SetSize(s)?;
         self.content.Parent()?.cast::<Visual>()?.SetSize(s)
     }
 
@@ -366,15 +423,16 @@ impl Glass {
     pub fn anchor(&self) -> (f32, f32) {
         self.anchor.get()
     }
-    /// Fade and scale in from the point nearest its owner.
-    pub fn pop_in(&self, from: (f32, f32), time: Duration) -> Result<()> {
+    /// Grow out of the point nearest its owner and come to rest: `rise` pixels of the way are left when it sets out.
+    pub fn pop_in(&self, from: (f32, f32), rise: f32, on: Option<Spring>, time: Duration) -> Result<()> {
         self.show()?;
         if time.is_zero() {
             return Ok(());
         }
         self.root.SetCenterPoint(Vector3 { X: from.0, Y: from.1, Z: 0.0 })?;
         fade(&self.root, Some(0.0), 1.0, time, Duration::ZERO)?;
-        zoom(&self.root, Some(0.93), 1.0, time)
+        go(&self.root, h!("Offset.Y"), Some(rise), 0.0, on, Duration::ZERO)?;
+        scale(&self.root, Some(0.9), 1.0, on, Duration::ZERO)
     }
     pub fn pop_out(&self, time: Duration) -> Result<()> {
         if time.is_zero() || !self.visible() {
@@ -495,4 +553,18 @@ pub fn scale(v: &impl Interface, from: Option<f32>, to: f32, on: Option<Spring>,
 /// Quick start, long soft landing.
 pub fn ease(c: &Compositor) -> Result<CubicBezierEasingFunction> {
     c.CreateCubicBezierEasingFunction(Vector2 { X: 0.16, Y: 1.0 }, Vector2 { X: 0.3, Y: 1.0 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shade;
+    #[test]
+    fn a_shadow_has_no_hard_line() {
+        let v: Vec<f32> = (0..=56).map(|i| shade(i as f32 / 56.0)).collect();
+        assert!(v[0] < 0.35, "{}", v[0]);
+        assert_eq!(v[56], 0.0);
+        for w in v.windows(2) {
+            assert!(w[0] >= w[1] && w[0] - w[1] < 0.025, "{w:?}");
+        }
+    }
 }

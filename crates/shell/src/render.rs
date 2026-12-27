@@ -138,6 +138,21 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Clips,
             }
         }
+        "words" => {
+            st.code = None;
+            let t = st.track.as_mut()?;
+            (t.playing, t.position, t.at) = (true, 30.0, std::time::Instant::now());
+            st.lyrics = Some(((t.artist.clone(), t.title.clone()), vec![(10.0, "A line made up for this picture".into())]));
+            return Some(vec![]);
+        }
+        "agent" => {
+            (st.track, st.code, st.events) = (None, None, vec![]);
+            st.own.clear();
+            st.cfg.alerts.agents = smooth_core::config::Agents::All;
+            st.agents =
+                Some(vec![smooth_core::agents::Agent { id: "claude:1".into(), title: "Fix the menu".into(), project: "site".into(), run: "1".into(), phase: smooth_core::agents::Phase::Approval }]);
+            return Some(vec![]);
+        }
         "about" => {
             st.update = new_version(true);
             What::Settings(Page::About)
@@ -666,6 +681,10 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         plan("codex", "Codex", "Codex", vec![win("", 81.0, 9000, 18000), win("", 61.0, 2 * 86400, 7 * 86400)], 4000),
     ];
     st.found = crate::jobs::Found { t3: Some(2), claude: true, ..Default::default() };
+    st.work = smooth_core::work::Week {
+        days: [0.35, 0.2, 0.0, 0.62, 1.0, 0.44, 0.7],
+        projects: [("smooth", 0.41), ("qadam", 0.27), ("tugquiz", 0.16), ("portfolio", 0.09), ("site-core", 0.05)].map(|(n, v)| (n.into(), v)).into(),
+    };
     st.github = (0..200).map(|i| (day.add(i - 199), [0, 2, 1, 3, 4, 0, 1][(i * i) as usize % 7], (i * i) as u32 % 7 * 2)).map(|(d, l, n)| (d, l, if l == 0 { 0 } else { n.max(1) })).collect();
     for d in 0..7 {
         for (i, a) in ids.iter().enumerate().take(5) {

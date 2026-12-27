@@ -49,7 +49,11 @@ choice!(
     /// What the disk island tells: the space that is left, or how busy the drive is.
     DiskShows { Free, Activity }
 );
-choice!(Glass { Live, Wallpaper, Solid });
+choice!(
+    /// `Liquid`: like `Live`, but thick, with light along its edges.
+    Glass { Live, Liquid, Wallpaper, Solid }
+);
+choice!(Shadow { Soft, Deep, Off });
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
@@ -190,6 +194,7 @@ pub struct Look {
     pub marquee: bool,
     pub album_colour: bool,
     pub saving: Saving,
+    pub shadow: Shadow,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -294,6 +299,10 @@ pub struct Feeds {
     pub github: String,
     pub calendars: Vec<String>,
     pub clipboard: bool,
+    /// Look up the words of the song that plays.
+    pub lyrics: bool,
+    /// Into which language the screen is translated; `auto` is the one of the interface.
+    pub translate_to: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -345,6 +354,7 @@ impl Default for Look {
             marquee: true,
             album_colour: true,
             saving: Saving::Auto,
+            shadow: Shadow::Soft,
         }
     }
 }
@@ -399,7 +409,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
+        Self { github: String::new(), calendars: vec![], clipboard: true, lyrics: false, translate_to: crate::i18n::AUTO.into() }
     }
 }
 

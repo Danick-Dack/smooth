@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod acts;
 mod app;
+mod claude;
 mod clips;
 mod drop;
 mod guard;
@@ -16,6 +17,7 @@ mod search;
 mod state;
 mod surface;
 mod take;
+mod translate;
 mod ui;
 mod uia;
 mod update;
@@ -76,6 +78,7 @@ fn main() {
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall()),
         "--claude-statusline" => install::claude_line(),
+        claude::HOOK => claude::hook(),
         "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),
         "--help" | "-h" | "/?" => println!("{HELP}"),
         other => {

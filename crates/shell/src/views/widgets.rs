@@ -30,7 +30,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
-            Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
+            Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(780.0)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
@@ -277,7 +277,44 @@ fn plan_height(p: &Plan, now: i64) -> f32 {
     26.0 + HEAD + p.windows.len() as f32 * LIMIT + lines as f32 * LINE + 10.0
 }
 fn plans_height(st: &State) -> f32 {
-    plans(st).map(|p| plan_height(p, utc(st))).sum()
+    plans(st).map(|p| plan_height(p, utc(st))).sum::<f32>() + work_height(st)
+}
+/// How many projects are told apart.
+const PROJECTS: usize = 5;
+fn work_height(st: &State) -> f32 {
+    match st.work.projects.len().min(PROJECTS) {
+        0 => 0.0,
+        n => 26.0 + 26.0 + 74.0 + 24.0 + n as f32 * 30.0 + 10.0,
+    }
+}
+/// What the plan of Claude went to: day by day, and by project.
+fn work(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    ui.card(r);
+    let mut q = r.inset(15.0, 13.0);
+    let mut head = q.cut_top(26.0);
+    ui.right(tr("7 days"), head.cut_right(80.0), 12.0, 400, c.faint);
+    ui.text(tr("Where Claude goes"), head, 13.5, 600, c.text);
+    let chart = q.cut_top(74.0);
+    let names = q.cut_top(24.0);
+    let today = st.today();
+    for (i, (b, n)) in chart.columns(7, 8.0).into_iter().zip(names.columns(7, 8.0)).enumerate() {
+        let (v, now) = (st.work.days[i], i == 6);
+        ui.p.fill(b, 7.0, c.track);
+        if v > 0.0 {
+            let h = (b.h * v).max(7.0);
+            ui.p.fill(rect(b.x, b.bottom() - h, b.w, h), 7.0, if now { c.accent } else { c.accent.alpha(0.5) });
+        }
+        ui.center(smooth_core::i18n::weekday_short(today.add(i as i64 - 6).weekday()), n, 11.5, if now { 600 } else { 400 }, if now { c.text } else { c.faint });
+    }
+    for (name, share) in st.work.projects.iter().take(PROJECTS) {
+        let mut l = q.cut_top(30.0);
+        let mut t = l.cut_top(20.0);
+        ui.right(&percent(*share), t.cut_right(44.0), 12.5, 600, c.text);
+        ui.text(if name.is_empty() { "—" } else { name }, t, 12.5, 400, c.dim);
+        ui.p.fill(rect(l.x, l.y, l.w, 4.0), 2.0, c.track);
+        ui.p.fill(rect(l.x, l.y, (l.w * share).max(4.0), 4.0), 2.0, c.accent);
+    }
 }
 
 fn limits(ui: &mut Ui, mut a: Rect) {
@@ -523,6 +560,11 @@ pub fn body(ui: &mut Ui, w: &What) {
         for p in &all {
             let r = a.cut_top(plan_height(p, utc(st)));
             plan(ui, rect(r.x, r.y, r.w, r.h - 10.0), p);
+        }
+        let h = work_height(st);
+        if h > 0.0 {
+            let r = a.cut_top(h);
+            work(ui, rect(r.x, r.y, r.w, r.h - 10.0));
         }
         return;
     }

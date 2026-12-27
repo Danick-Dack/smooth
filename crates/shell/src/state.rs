@@ -68,6 +68,8 @@ pub enum Menu {
     Power,
     /// The languages to choose from.
     Language,
+    /// The same, for the translation of the screen.
+    TranslateTo,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
@@ -188,6 +190,12 @@ pub enum Act {
     Sort(Sort),
     /// Draw on a picture.
     Edit(String),
+    /// Copy the text in a picture.
+    ReadText(String),
+    /// The screen in another language.
+    Translate,
+    /// Whether Claude Code tells what its sessions do.
+    ClaudeHooks(bool),
     TodoDone(usize),
     TodoDelete(usize),
     NoteOpen(u32),
@@ -435,6 +443,12 @@ pub struct State {
     /// The main one of the screens with a bar.
     pub main: isize,
     pub claude_ready: bool,
+    /// Claude Code tells what its sessions do.
+    pub claude_hooks: bool,
+    /// What the plan of Claude went to.
+    pub work: smooth_core::work::Week,
+    /// The words of a song: artist, title, and the lines.
+    pub lyrics: Option<((String, String), smooth_core::lyrics::Lines)>,
     pub autostart: bool,
 }
 
@@ -516,6 +530,9 @@ impl State {
             monitor: 0,
             main: 0,
             claude_ready: false,
+            claude_hooks: false,
+            work: Default::default(),
+            lyrics: None,
             autostart: false,
         }
     }
@@ -629,6 +646,22 @@ impl State {
     pub fn t3(&self) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.name.starts_with("T3 Code"))
     }
+    /// The program an agent lives in.
+    pub fn agent_app(&self, id: &str) -> Option<&os::apps::App> {
+        if id.starts_with(smooth_core::sessions::CLAUDE) {
+            self.apps.iter().find(|a| a.name == "Claude")
+        } else {
+            self.t3()
+        }
+    }
+    /// The words of the song that plays, if they are known: the line of this moment, and in how many seconds the next one comes.
+    pub fn sung(&self) -> Option<(&str, Option<f64>)> {
+        let t = self.track.as_ref().filter(|t| t.playing)?;
+        let (_, lines) = self.lyrics.as_ref().filter(|l| l.0 == (t.artist.clone(), t.title.clone()) && !l.1.is_empty())?;
+        let now = t.now();
+        let (line, next) = smooth_core::lyrics::at(lines, now);
+        Some((line.unwrap_or("♪"), next.map(|n| n - now)))
+    }
     /// The agents that wait for the user, or else those at work, if that is of interest.
     pub fn busy_agents(&self) -> Vec<&Agent> {
         let all = || self.agents.iter().flatten();
@@ -641,7 +674,8 @@ impl State {
     }
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {
-        t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
+        t.windows.iter().any(|w| self.attention.contains(w))
+            || !t.windows.is_empty() && self.agents.iter().flatten().any(|a| a.phase.waits() && self.agent_app(&a.id).is_some_and(|app| app.id == t.id))
     }
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {

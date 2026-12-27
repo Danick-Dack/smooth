@@ -3,6 +3,26 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.0
+
+This edition comes from the fork Danick-Dack/smooth, and so do its updates.
+
+### New
+
+- Liquid glass: thick edges that catch the light. Choose it under Settings → Appearance → Background.
+- Win+Shift+T translates everything on the screen, in place, into the language you choose.
+- A screenshot has a button that copies the text in it.
+- The pill shows what Claude Code is doing: at work, done, or waiting for you. Switch it on under Settings → Notifications.
+- The panel of the AI limits shows on which days and projects Claude was used.
+- The pill can show the words of the song, line by line. Switch it on under Settings → Weather and accounts.
+- Kazakh, and saving power on slow computers.
+
+### Better
+
+- The limits of Claude are exact, with the time they start over: Smooth asks Claude Code itself, which costs nothing of the plan.
+- Shadows are wide and soft, without a dark line around the glass. They can be deeper, or off.
+- Panels rise from the bar and come to rest gently.
+
 ## 0.6.0
 
 ### New

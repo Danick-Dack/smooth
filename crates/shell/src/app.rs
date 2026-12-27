@@ -71,6 +71,8 @@ pub enum Tick {
     Github,
     Limits,
     Agents,
+    /// The next line of the song.
+    Lyric,
     /// Is there a new version?
     Update,
     /// What an update has left behind can go.
@@ -170,7 +172,7 @@ pub struct App {
     /// How full each limit was at the last look: account, limit, length.
     used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
-    agents_at: Option<(u64, std::time::SystemTime)>,
+    agents_at: (Option<(u64, std::time::SystemTime)>, Option<std::time::SystemTime>),
     // The pointer and the keyboard.
     pub hover: Option<(isize, Slot, Option<Place>)>,
     /// Where it is, on which input window.
@@ -263,6 +265,7 @@ impl App {
         st.battery = power::battery();
         st.saver = power::saver();
         st.claude_ready = crate::install::claude_ready();
+        st.claude_hooks = crate::install::claude_hooked();
         st.autostart = crate::install::autostart();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
@@ -292,7 +295,7 @@ impl App {
             lister: wins::Lister::default(),
             walls: HashMap::new(),
             used_up: HashMap::new(),
-            agents_at: None,
+            agents_at: (None, None),
             hover: None,
             pointer: None,
             last: (0, 0),
@@ -529,6 +532,9 @@ impl App {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
         }
+        if let Some((_, Some(left))) = self.st.sung().filter(|_| self.visible && !self.game) {
+            self.after(Tick::Lyric, (left * 1000.0).max(0.0) as u64 + 15);
+        }
         let dance = self.visible && !self.game && playing && !self.motion.reduced && !self.st.saving() && self.screens.iter().any(|s| s.has_wave());
         let player = self.st.track.as_ref().filter(|_| dance).map(|t| t.app.clone());
         if player != self.listening {
@@ -680,17 +686,20 @@ impl App {
                 self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
             }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
-                let now = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::stamp(&r));
-                if now != self.agents_at {
+                let now = (smooth_platform::agents::root().and_then(|r| smooth_platform::agents::stamp(&r)), crate::claude::stamp());
+                // Nobody tells when Claude Code was given its permission, only its transcript goes on.
+                let waits = self.st.agents.iter().flatten().any(|a| a.phase.waits() && a.id.starts_with(smooth_core::sessions::CLAUDE));
+                if now != self.agents_at || waits {
                     self.agents_at = now;
                     jobs::agents(&self.link);
                 }
                 self.after(Tick::Agents, 2000);
             }
             Tick::Agents => {
-                (self.agents_at, self.st.agents) = (None, None);
+                (self.agents_at, self.st.agents) = ((None, None), None);
                 self.dirty |= topic::APPS | topic::PILL;
             }
+            Tick::Lyric => self.dirty |= topic::MEDIA,
             Tick::Update => {
                 if self.st.cfg.general.updates && !self.st.update.busy() {
                     crate::update::look(&self.link);
@@ -938,6 +947,7 @@ impl App {
                 }
                 st.track = t;
                 self.dirty |= topic::MEDIA;
+                self.find_words();
             }
             Msg::Levels(v) => {
                 let playing = st.track.as_ref().is_some_and(|t| t.playing);
@@ -1119,12 +1129,43 @@ impl App {
                     // A new account's lower usage is not a reset of the previous plan.
                     self.used_up.retain(|(id, _, _), _| id != "codex");
                 }
+                let out = found.signed_out && !st.found.signed_out;
                 if st.accounts != accounts || st.found != found {
                     (st.accounts, st.found) = (accounts, found);
                     self.dirty |= topic::LIMITS;
                 }
                 self.limits();
+                if out {
+                    self.say("Claude Code", tr("Sign in again to see exact limits: claude auth login"));
+                }
             }
+            Msg::Work(w) => {
+                st.work = w;
+                self.dirty |= topic::LIMITS;
+            }
+            Msg::Lyrics(song, lines) => {
+                if st.lyrics.as_ref().is_some_and(|l| l.0 == song) {
+                    st.lyrics = Some((song, lines));
+                    self.dirty |= topic::MEDIA;
+                }
+            }
+            Msg::Read(Ok(t)) => {
+                if self.copy(&t) {
+                    let start = t.split_whitespace().collect::<Vec<_>>().join(" ");
+                    self.keep(StashKind::Text(t));
+                    self.say(tr("Text copied"), &start.chars().take(120).collect::<String>());
+                }
+            }
+            Msg::Read(Err(e)) => self.say(&e, ""),
+            Msg::Translated(Ok(d)) => {
+                self.st.toast = None;
+                self.dirty |= topic::NOTES;
+                match crate::translate::paint(&self.gfx, &d) {
+                    Ok(p) => crate::translate::show(d.at, p),
+                    Err(e) => self.say(tr("That did not work"), &e.message()),
+                }
+            }
+            Msg::Translated(Err(e)) => self.say(&e, ""),
             Msg::Release(a) => self.newest(a),
             Msg::Fetched(v) => {
                 if st.update.busy() {
@@ -1207,7 +1248,7 @@ impl App {
         !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
     }
     fn wallpaper_glass(&self) -> bool {
-        self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && (!util::win11() || self.st.saving()))
+        self.st.cfg.look.glass == Glass::Wallpaper || (matches!(self.st.cfg.look.glass, Glass::Live | Glass::Liquid) && (!util::win11() || self.st.saving()))
     }
     pub fn restyle(&mut self) {
         let solid = self.solid();
@@ -1734,7 +1775,11 @@ impl App {
             }
             What::Update if self.st.update.release.is_none() => self.look_for_update(),
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
-            What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
+            What::Widget(Island::Ai) => {
+                crate::claude::LOOKING.store(true, Relaxed);
+                self.after(Tick::Limits, 0);
+                crate::claude::work(&self.link);
+            }
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
                 self.screen_time();
@@ -1750,6 +1795,7 @@ impl App {
                 }
                 self.st.autostart = crate::install::autostart();
                 self.st.claude_ready = crate::install::claude_ready();
+                self.st.claude_hooks = crate::install::claude_hooked();
             }
             _ => {}
         }
@@ -1969,6 +2015,15 @@ impl App {
             }
         }
     }
+    /// The words of the song that plays, once for each song.
+    fn find_words(&mut self) {
+        let Some(t) = self.st.track.as_ref().filter(|t| self.st.cfg.feeds.lyrics && t.playing && !t.title.is_empty()) else { return };
+        let song = (t.artist.clone(), t.title.clone());
+        if self.st.lyrics.as_ref().is_none_or(|l| l.0 != song) {
+            jobs::lyrics(&self.link, song.clone(), t.duration);
+            self.st.lyrics = Some((song, vec![]));
+        }
+    }
     /// Say when a limit is nearly used up, and when it is back.
     fn limits(&mut self) {
         let now = util::now();
@@ -2006,15 +2061,16 @@ impl App {
         let mut news = smooth_core::agents::news(&was, now);
         news.retain(|a| a.phase.wanted(self.st.cfg.alerts.agents));
         let Some(a) = news.into_iter().max_by_key(|a| (a.phase.waits(), a.phase == Phase::Failed)).cloned() else { return };
-        let app = self.st.t3().map_or(String::new(), |a| a.id.clone());
+        let app = self.st.agent_app(&a.id).map_or(String::new(), |a| a.id.clone());
         let looking = !app.is_empty() && self.st.owner.get(&self.st.active) == Some(&app);
+        let maker = if a.id.starts_with(smooth_core::sessions::CLAUDE) { "Claude Code" } else { "T3 Code" };
         if looking || self.quiet() {
             return;
         }
         let body = [crate::views::bar::doing(a.phase), a.project.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · ");
         self.say(&a.title, &body);
         if let Some(t) = &mut self.st.toast {
-            (t.note.app, t.note.aumid, t.to) = ("T3 Code".into(), app, To::Thread(a.id));
+            (t.note.app, t.note.aumid, t.to) = (maker.into(), app, To::Thread(a.id));
         }
     }
     // New versions.
@@ -2165,6 +2221,10 @@ impl App {
             self.to.notes = now.reads_notifications().then(|| notify::start(self.link.post(Msg::Notes)));
             self.st.notes.clear();
             self.st.notes_denied = false;
+        }
+        if was.feeds.lyrics != now.feeds.lyrics {
+            self.st.lyrics = None;
+            self.find_words();
         }
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);

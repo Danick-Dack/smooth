@@ -176,6 +176,20 @@ impl App {
             Act::StashCopy(id) => self.copy_item(id),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
+            Act::ReadText(p) => jobs::read_text(&self.link, p),
+            Act::Translate => self.translate(),
+            Act::ClaudeHooks(on) => {
+                match crate::install::claude_hook(on) {
+                    Ok(()) if on => {
+                        self.set(|c| c.alerts.agents = smooth_core::config::Agents::All);
+                        self.say("Claude Code", tr("Connected. New sessions show up in the pill."));
+                    }
+                    Ok(()) => {}
+                    Err(e) => self.say(tr("That did not work"), &e),
+                }
+                self.st.claude_hooks = crate::install::claude_hooked();
+                self.dirty |= topic::VIEW;
+            }
             Act::StashPin(id) => {
                 if let Some(i) = self.st.stash.items.iter_mut().find(|i| i.id == id) {
                     i.pinned ^= true;
@@ -207,7 +221,13 @@ impl App {
                     self.st.toast = None;
                     self.dirty |= topic::NOTES;
                 }
-                if let Some(link) = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::link(&r, &id)) {
+                if id.starts_with(smooth_core::sessions::CLAUDE) {
+                    let app = self.st.agent_app(&id).map(|a| a.id.clone());
+                    // A click on the program in front would send it away.
+                    if let Some(app) = app.filter(|a| self.st.owner.get(&self.st.active) != Some(a)) {
+                        self.act(Act::App(app), at);
+                    }
+                } else if let Some(link) = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::link(&r, &id)) {
                     self.act(Act::Url(link), at);
                 }
             }
@@ -505,6 +525,17 @@ impl App {
             }
             tray::click(&t, c, x, y, RECT { left, top, right, bottom });
         }
+    }
+    /// Read the screen the user is at, and show it in their language.
+    pub fn translate(&mut self) {
+        let here = self.here();
+        let Some(m) = util::monitors().into_iter().find(|m| m.id == here) else { return };
+        let to = match self.st.cfg.feeds.translate_to.as_str() {
+            smooth_core::i18n::AUTO => smooth_core::i18n::language_code().to_string(),
+            t => t.to_string(),
+        };
+        self.close(false);
+        crate::translate::start(&self.link, (m.x, m.y, m.w, m.h), to);
     }
     pub fn copy(&self, t: &str) -> bool {
         // Automatic checks leave the user's clipboard alone.

@@ -1041,6 +1041,7 @@ impl App {
             }
         };
         match k {
+            Key::Translate => self.translate(),
             Key::Win => toggle(self, What::Start, true),
             Key::Search => toggle(self, What::Start, false),
             Key::Clips => toggle(self, What::Clips, false),

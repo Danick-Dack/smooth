@@ -175,6 +175,14 @@ impl Motion {
     pub fn panel(&self) -> Option<Spring> {
         self.spring(15.0, 0.78)
     }
+    /// A panel appearing beside the bar: quick to set out, and gentle when it arrives.
+    pub fn appear(&self) -> Option<Spring> {
+        self.spring(19.0, 0.86)
+    }
+    /// How long it takes to be seen; the movement goes on a little longer.
+    pub fn dawn(&self) -> Duration {
+        self.time(190.0)
+    }
     /// Shrinking back never overshoots: a bounce on the way out reads as a glitch.
     pub fn retreat(&self) -> Option<Spring> {
         self.spring(19.0, 1.0)

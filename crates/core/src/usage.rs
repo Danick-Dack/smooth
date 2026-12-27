@@ -131,7 +131,7 @@ fn length(minutes: Option<f64>) -> i64 {
     secs(minutes.unwrap_or(0.0) * 60.0)
 }
 /// A moment as Unix seconds, or written out: `2026-12-26T17:50:51.000Z`.
-fn moment(v: &Value) -> Option<i64> {
+pub(crate) fn moment(v: &Value) -> Option<i64> {
     if let Some(n) = v.as_f64() {
         // Some count in thousandths.
         return Some(secs(if n > 1e11 { n / 1000.0 } else { n }));
@@ -196,6 +196,47 @@ pub fn claude_app(json: &str, now: i64) -> Option<Plan> {
     };
     let windows: Vec<_> = [win("fh", 5 * 3600), win("sd", 7 * DAY)].into_iter().flatten().collect();
     (!windows.is_empty()).then(|| Plan { id: "claude".into(), name: "Claude".into(), maker: "Claude".into(), windows, seen, spare: 0 })
+}
+
+/// What `/usage` of Claude Code answers. Times are written the way people here tell them; `away` is how far local time is
+/// ahead of UTC.
+/// `Current session: 33% used · 1h 29m of 5h · resets Dec 27, 1:20pm (Asia/Qyzylorda)`
+pub fn claude_report(text: &str, now: i64, away: i64) -> Option<Plan> {
+    let window = |l: &str| {
+        let (name, rest) = l.trim().split_once(": ")?;
+        let (label, length) = match name.strip_prefix("Current ")? {
+            "session" => (String::new(), 5 * 3600),
+            w => (w.strip_prefix("week (")?.strip_suffix(')').filter(|w| *w != "all models").unwrap_or_default().to_string(), 7 * DAY),
+        };
+        let used = rest.split_once("% used")?.0.trim().parse::<f32>().ok()?.clamp(0.0, 100.0);
+        let resets_at = rest.split_once("resets ").and_then(|r| spoken(r.1.split(" (").next()?, now + away)).map_or(0, |t| t - away);
+        Some(Window { label, used, resets_at, length })
+    };
+    let windows: Vec<_> = text.lines().filter_map(window).collect();
+    (!windows.is_empty()).then(|| Plan { id: "claude".into(), name: "Claude".into(), maker: "Claude".into(), windows, seen: now, spare: 0 })
+}
+/// `Dec 27, 1:20pm`, or only `11pm`: the next such moment, in the same time as `now`.
+fn spoken(s: &str, now: i64) -> Option<i64> {
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let words: Vec<_> = s.split([' ', ',']).filter(|w| !w.is_empty() && *w != "at").collect();
+    let (time, day) = words.split_last()?;
+    let time = time.to_lowercase();
+    let (clock, late) = time.strip_suffix("pm").map(|c| (c, 12)).or_else(|| time.strip_suffix("am").map(|c| (c, 0)))?;
+    let (h, m) = clock.split_once(':').unwrap_or((clock, "0"));
+    let (h, m) = (h.parse::<i64>().ok().filter(|h| (1..=12).contains(h))? % 12 + late, m.parse::<i64>().ok().filter(|m| (0..60).contains(m))?);
+    let at = |days: i64| days * DAY + h * 3600 + m * 60;
+    let today = now.div_euclid(DAY);
+    match day {
+        [] => Some(at(today)).map(|t| if t < now { t + DAY } else { t }),
+        [month, day] => {
+            let month = MONTHS.iter().position(|m| month.starts_with(m))? as u8 + 1;
+            let day = day.parse::<u8>().ok().filter(|d| (1..=31).contains(d))?;
+            let year = Date::of(now).y;
+            // Around New Year it is one of the next.
+            [year, year + 1].into_iter().map(|y| at(Date::new(y, month, day).days())).find(|t| *t > now - 30 * DAY)
+        }
+        _ => None,
+    }
 }
 
 /// The last limits recorded in a Codex session file (one JSON object per line).
@@ -310,6 +351,24 @@ mod tests {
         assert_eq!(p.windows, [win(34.0, 1000, 18000), win(58.5, 2000, 7 * DAY)]);
         assert_eq!(claude(r#"{"rate_limits":{}}"#, 0), None);
         assert_eq!(claude("nope", 0), None);
+    }
+    #[test]
+    fn reads_what_claude_code_answers() {
+        // 27 December 2026, 04:49 UTC, five hours behind.
+        let now = Date::new(2026, 12, 27).days() * DAY + 4 * 3600 + 49 * 60;
+        let text = "You are using your subscription\n\nCurrent session: 33% used · 1h 29m of 5h · resets Dec 27, 1:20pm (Asia/Qyzylorda)\nCurrent week (all models): 60% used · day 5 of 7 · resets Dec 29, 11pm (Asia/Qyzylorda)\nCurrent week (Opus): 7% used\n\nLast 24h · 781 requests\n  95%  Start fresh";
+        let p = claude_report(text, now, 5 * 3600).unwrap();
+        let at = |d: u8, h: i64, m: i64| Date::new(2026, 12, d).days() * DAY + h * 3600 + m * 60;
+        assert_eq!((p.seen, p.windows.len()), (now, 3));
+        assert_eq!(p.windows[..2], [win(33.0, at(27, 8, 20), 18000), win(60.0, at(29, 18, 0), 7 * DAY)]);
+        assert_eq!((p.windows[2].label.as_str(), p.windows[2].resets_at), ("Opus", 0));
+        for bad in ["", "Not logged in · Please run /login", "Current session: soon", "Current week (all models): x% used"] {
+            assert_eq!(claude_report(bad, now, 0), None, "{bad}");
+        }
+        let eve = at(31, 20, 0);
+        assert_eq!(spoken("Jan 2, 12am", eve), Some(Date::new(2027, 1, 2).days() * DAY));
+        assert_eq!((spoken("7pm", eve), spoken("9:30pm", eve)), (Some(eve + 23 * 3600), Some(eve + 5400)));
+        assert_eq!((spoken("13pm", eve), spoken("Foo 1, 1pm", eve), spoken("", eve)), (None, None, None));
     }
     const APP: &str = r#"{"version":2,"samples":[{"t":100000000,"org":"a","u":{"fh":9,"sd":28}},{"t":101000000,"org":"a","u":{"fh":12,"sd":28}},{"t":99000000,"u":{}}]}"#;
     #[test]

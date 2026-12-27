@@ -124,6 +124,9 @@ pub fn uninstall() -> Done {
     call(Call::Quit);
     std::thread::sleep(Duration::from_millis(1500));
     taskbar::restore();
+    if claude_hooked() {
+        let _ = claude_hook(false);
+    }
     if claude_undo().is_ok() {
         // Both were only there to give the status line back.
         for f in [earlier_line(), before_us(&claude_settings())] {
@@ -252,6 +255,58 @@ pub fn claude_undo() -> Result<(), String> {
     write_settings(m)
 }
 
+fn is_ours(h: &serde_json::Value) -> bool {
+    h["args"].as_array().is_some_and(|a| a.iter().any(|a| a == crate::claude::HOOK))
+}
+/// Whether Claude Code tells us what its sessions do.
+pub fn claude_hooked() -> bool {
+    let all = |m: &serde_json::Map<String, serde_json::Value>| {
+        m.get("hooks").and_then(|h| h["Stop"].as_array()).is_some_and(|a| a.iter().any(|g| g["hooks"].as_array().is_some_and(|h| h.iter().any(is_ours))))
+    };
+    read_settings().is_ok_and(|m| all(&m))
+}
+/// Add our hooks to those of the user, or take them out again. Theirs stay as they are.
+fn with_hooks(m: &mut serde_json::Map<String, serde_json::Value>, exe: Option<&str>) -> Result<(), String> {
+    use serde_json::{json, Value};
+    let hooks = m.entry("hooks").or_insert_with(|| json!({})).as_object_mut().ok_or("hooks")?;
+    for groups in hooks.values_mut().filter_map(Value::as_array_mut) {
+        groups.retain_mut(|g| {
+            let Some(h) = g.get_mut("hooks").and_then(Value::as_array_mut) else { return true };
+            let n = h.len();
+            h.retain(|h| !is_ours(h));
+            n == h.len() || !h.is_empty()
+        });
+    }
+    if let Some(exe) = exe {
+        for (event, tool) in smooth_core::sessions::HOOKS {
+            let mut group = json!({ "hooks": [{ "type": "command", "command": exe, "args": [crate::claude::HOOK], "async": true, "timeout": 10 }] });
+            if !tool.is_empty() {
+                group["matcher"] = tool.into();
+            }
+            hooks.entry(event).or_insert_with(|| json!([])).as_array_mut().ok_or("hooks")?.push(group);
+        }
+    }
+    hooks.retain(|_, v| v.as_array().is_none_or(|a| !a.is_empty()));
+    if hooks.is_empty() {
+        m.shift_remove("hooks");
+    }
+    Ok(())
+}
+/// Called only when the user asks for it.
+pub fn claude_hook(on: bool) -> Result<(), String> {
+    let mut m = read_settings()?;
+    let p = claude_settings();
+    if !p.parent().is_some_and(|d| d.is_dir()) {
+        return Err(tr("Claude Code was not found on this computer").into());
+    }
+    let copy = before_us(&p);
+    if p.exists() && !copy.exists() {
+        std::fs::copy(&p, &copy).map_err(|e| e.to_string())?;
+    }
+    with_hooks(&mut m, on.then(|| exe().to_string_lossy().replace('\\', "/")).as_deref())?;
+    write_settings(m)
+}
+
 /// Windows would look in its own folder first and find the `bash` of its Linux subsystem there.
 fn git_bash() -> Option<PathBuf> {
     let windows = std::env::var("SystemRoot").unwrap_or("C:\\Windows".into()).to_lowercase();
@@ -300,6 +355,22 @@ mod tests {
     use super::copy;
     use std::path::Path;
 
+    #[test]
+    fn hooks_of_others_stay() {
+        let theirs = serde_json::json!({"model": "x", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "sync"}]}]}});
+        let mut m = theirs.as_object().unwrap().clone();
+        for _ in 0..2 {
+            super::with_hooks(&mut m, Some("C:/smooth.exe")).unwrap();
+            assert_eq!(m["hooks"]["Stop"].as_array().unwrap().len(), 2, "once, however often it is asked for");
+            assert_eq!(m["hooks"]["PreToolUse"][0]["matcher"], "AskUserQuestion");
+        }
+        super::with_hooks(&mut m, None).unwrap();
+        assert_eq!(serde_json::Value::Object(m), theirs);
+        let mut none = serde_json::Map::new();
+        super::with_hooks(&mut none, Some("a")).unwrap();
+        super::with_hooks(&mut none, None).unwrap();
+        assert!(none.is_empty());
+    }
     #[test]
     fn knows_which_copy_a_status_line_runs() {
         assert_eq!(copy("C:/Apps/smooth.exe --claude-statusline"), Some(Path::new("C:/Apps/smooth.exe")));
