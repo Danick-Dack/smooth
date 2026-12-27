@@ -1590,7 +1590,13 @@ impl App {
         self.used.1 = now;
         if self.visible && (1..=300).contains(&secs) && util::idle_seconds() < 180 && !self.used.0.is_empty() {
             let id = self.used.0.clone();
-            self.st.screen.add(self.st.today(), &id, secs);
+            let day = self.st.today();
+            let was = self.st.screen.of(day, &id);
+            self.st.screen.add(day, &id, secs);
+            if let Some(n) = self.st.cfg.home.limits.get(&id).and_then(|m| store::nudge(was, was + secs, m * 60)) {
+                let what = if n == store::Nudge::Soon { tr("5 minutes left today") } else { tr("Daily limit reached") };
+                self.say(&self.st.app_name(&id), what);
+            }
             self.unsaved.screen = true;
             self.after(Tick::Save, 60_000);
             self.dirty |= topic::SCREEN;
@@ -2097,7 +2103,15 @@ impl App {
             let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
         }
         let len = smooth_core::i18n::exact(t.total);
-        self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &len);
+        // The pill kept quiet about them.
+        let since = util::now() - t.total;
+        let missed = |n: &&notify::Note| t.focus && n.at >= since && !self.st.cfg.alerts.muted.contains(&n.aumid);
+        let from: Vec<String> = self.st.notes.iter().filter(missed).map(|n| n.app.clone()).filter(|a| !a.is_empty()).collect();
+        let body = if from.is_empty() { len } else { tr("Meanwhile: {}").replace("{}", &store::callers(&from)) };
+        self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &body);
+        if let Some(toast) = self.st.toast.as_mut().filter(|_| !from.is_empty()) {
+            (toast.to, self.st.tab) = (To::Missed, Tab::Notes);
+        }
         self.dirty |= topic::TIMER;
     }
 

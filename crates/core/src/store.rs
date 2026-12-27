@@ -102,6 +102,13 @@ impl ScreenTime {
         let oldest = day.add(-60).key();
         self.days.retain(|k, _| *k >= oldest);
     }
+    pub fn of(&self, day: Date, app: &str) -> i64 {
+        self.days.get(&day.key()).and_then(|d| d.get(app)).copied().unwrap_or(0)
+    }
+    /// The seven days from the first one on.
+    pub fn week(&self, first: Date) -> i64 {
+        (0..7).map(|n| self.total(first.add(n))).sum()
+    }
     pub fn total(&self, day: Date) -> i64 {
         self.days.get(&day.key()).map_or(0, |d| d.values().sum())
     }
@@ -111,6 +118,35 @@ impl ScreenTime {
         v.truncate(n);
         v
     }
+}
+
+/// A word about the time an app is meant to get in a day.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nudge {
+    /// Five minutes are left.
+    Soon,
+    Over,
+}
+/// What to say when an app has gone from `was` to `is` seconds. Once it is over, again every quarter of an hour.
+pub fn nudge(was: i64, is: i64, limit: i64) -> Option<Nudge> {
+    let over = |t: i64| if t < limit { -1 } else { (t - limit) / 900 };
+    if over(is) > over(was) {
+        Some(Nudge::Over)
+    } else {
+        (limit > 600 && was < limit - 300 && is >= limit - 300 && is < limit).then_some(Nudge::Soon)
+    }
+}
+/// `Mail 3 · Chat`: who called while nobody answered, the most eager first.
+pub fn callers(names: &[String]) -> String {
+    let mut all: Vec<(&String, usize)> = vec![];
+    for n in names {
+        match all.iter_mut().find(|a| a.0 == n) {
+            Some(a) => a.1 += 1,
+            None => all.push((n, 1)),
+        }
+    }
+    all.sort_by_key(|a| std::cmp::Reverse(a.1));
+    all.iter().map(|(n, k)| if *k > 1 { format!("{n} {k}") } else { n.to_string() }).collect::<Vec<_>>().join(" · ")
 }
 
 /// Smooth is removed and the settings stay: what nobody would miss goes, copies of what is elsewhere and notes of the program to itself.
@@ -170,6 +206,33 @@ mod tests {
         }
         let _ = std::fs::remove_file(&p);
         let _ = std::fs::remove_file(&bad);
+    }
+    #[test]
+    fn a_limit_is_told_in_time_and_again() {
+        let hour = 3600;
+        assert_eq!(nudge(3200, 3260, hour), None);
+        assert_eq!(nudge(3260, 3320, hour), Some(Nudge::Soon));
+        assert_eq!(nudge(3320, 3380, hour), None);
+        assert_eq!(nudge(3590, 3650, hour), Some(Nudge::Over));
+        assert_eq!(nudge(3200, 3650, hour), Some(Nudge::Over), "after a long look at one window");
+        assert_eq!(nudge(3650, 3710, hour), None);
+        assert_eq!(nudge(4490, 4510, hour), Some(Nudge::Over));
+        assert_eq!(nudge(290, 310, 600), None, "of ten minutes five are not few");
+    }
+    #[test]
+    fn who_called() {
+        let names = ["Mail", "Chat", "Mail"].map(String::from);
+        assert_eq!((callers(&names), callers(&[])), ("Mail 2 · Chat".into(), String::new()));
+    }
+    #[test]
+    fn one_app_and_a_week() {
+        let mut s = ScreenTime::default();
+        let monday = Date::new(2026, 12, 21);
+        for n in -1..8 {
+            s.add(monday.add(n), "a", 10);
+        }
+        s.add(monday, "b", 5);
+        assert_eq!((s.week(monday), s.of(monday, "a"), s.of(monday, "c")), (75, 10, 0));
     }
     #[test]
     fn screen_time() {

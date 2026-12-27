@@ -4,7 +4,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::{Count, Island, Seat};
 use smooth_core::date::{Date, DAY};
-use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short};
+use smooth_core::i18n::{capital, hours, plural, span, tr, weekday, weekday_short};
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Button, Cmd, Player};
@@ -414,9 +414,15 @@ fn screen(ui: &mut Ui, mut a: Rect) {
     let mut t = a.cut_top(60.0);
     ui.text(&span(st.screen.total(day)), rect(t.x, t.y, t.w, 34.0), 28.0, 600, c.text);
     ui.text(&name, rect(t.x, t.y + 35.0, t.w, 18.0), 12.5, 400, c.dim);
+    let first = day.week_start(st.cfg.general.week_starts_monday);
+    let half = rect(t.x + t.w * 0.4, t.y, t.w * 0.6, t.h);
+    ui.right(&tr("{} this week").replace("{}", &hours(st.screen.week(first))), rect(half.x, t.y + 13.0, half.w, 18.0), 12.5, 600, c.text);
+    let before = st.screen.week(first.add(-7));
+    if before > 0 {
+        ui.right(&tr("{} last week").replace("{}", &hours(before)), rect(half.x, t.y + 35.0, half.w, 18.0), 12.5, 400, c.dim);
+    }
     t = a.cut_top(118.0);
     a.cut_top(8.0);
-    let first = day.week_start(st.cfg.general.week_starts_monday);
     let week: Vec<_> = (0..7).map(|i| first.add(i)).collect();
     let max = week.iter().map(|d| st.screen.total(*d)).max().unwrap_or(0).max(3600) as f32;
     for (d, r) in week.into_iter().zip(t.columns(7, 8.0)) {
@@ -444,10 +450,15 @@ fn screen(ui: &mut Ui, mut a: Rect) {
     }
     for (id, s) in top {
         let mut r = a.cut_top(38.0);
+        let name = st.app_name(&id);
+        let limit = st.cfg.home.limits.get(&id).map(|m| m * 60);
+        ui.spot(r.inset(-6.0, 1.0), &format!("{name}, {}: {}", span(s), tr("Daily limit")), 10.0, Act::Open(What::Menu(Menu::Limit(id.clone()))));
         ui.picture(&IconRef::App(id.clone()), r.cut_left(26.0).center(24.0, 24.0));
         r.cut_left(10.0);
-        ui.right(&span(s), r.cut_right(74.0), 12.5, 600, c.text);
-        ui.text(&st.app_name(&id), r, 13.0, 400, c.text);
+        let time = limit.map_or(span(s), |l| format!("{} / {}", span(s), span(l)));
+        let w = ui.p.measure(&time, 12.5, 600).max(70.0) + 4.0;
+        ui.right(&time, r.cut_right(w), 12.5, 600, if limit.is_some_and(|l| s >= l) { c.warn } else { c.text });
+        ui.text(&name, r, 13.0, 400, c.text);
     }
 }
 

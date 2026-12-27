@@ -55,6 +55,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.push(None);
             v.push(if t.is_some_and(|t| t.pinned) { i(g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.clone())) } else { i(g::PIN, tr("Pin to the bar"), Act::Pin(id.clone())) });
             v.push(if st.cfg.bar.icons.contains_key(id) { i(g::RESTART, tr("Original icon"), Act::ResetIcon(id.clone())) } else { i(g::PICTURE, tr("Change icon…"), Act::ChooseIcon(id.clone())) });
+            v.push(i(g::CLOCK, tr("Daily limit"), Act::Open(What::Menu(Menu::Limit(id.clone())))));
             v.push(i(g::HIDE, tr("Hide from the bar"), Act::HideApp(id.clone())));
             if open {
                 v.push(None);
@@ -100,6 +101,23 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 None,
                 i(g::CLOSE, tr("Quit"), Act::Quit),
             ]);
+            v
+        }
+        Menu::Limit(id) => {
+            let now = st.cfg.home.limits.get(id).copied();
+            let line = |minutes: Option<i64>| {
+                let id = id.clone();
+                let act = Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| {
+                    match minutes {
+                        Some(m) => c.home.limits.insert(id.clone(), m),
+                        None => c.home.limits.remove(&id),
+                    };
+                }));
+                i(if now == minutes { g::CHECK } else { NONE }, &minutes.map_or(tr("No limit").into(), |m| smooth_core::i18n::exact(m * 60)), act)
+            };
+            let first = Item { glyph: QUESTION, label: format!("{}: {}", tr("Daily limit"), st.app_name(id)), act: Act::None, bad: false };
+            let mut v = vec![Some(first), None, line(None)];
+            v.extend([15, 30, 45, 60, 90, 120, 180].map(|m| line(Some(m))));
             v
         }
         Menu::Language => {
