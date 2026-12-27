@@ -261,6 +261,7 @@ impl App {
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
         st.battery = power::battery();
+        st.saver = power::saver();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
         let to = Services {
@@ -502,6 +503,8 @@ impl App {
                     250
                 } else if widget.is_some() {
                     1000
+                } else if self.st.saving() {
+                    5000
                 } else {
                     2000
                 },
@@ -526,7 +529,7 @@ impl App {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
         }
-        let dance = self.visible && !self.game && playing && !self.motion.reduced && self.screens.iter().any(|s| s.has_wave());
+        let dance = self.visible && !self.game && playing && !self.motion.reduced && !self.st.saving() && self.screens.iter().any(|s| s.has_wave());
         let player = self.st.track.as_ref().filter(|_| dance).map(|t| t.app.clone());
         if player != self.listening {
             self.listening = player.clone();
@@ -1204,7 +1207,7 @@ impl App {
         !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
     }
     fn wallpaper_glass(&self) -> bool {
-        self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && !util::win11())
+        self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && (!util::win11() || self.st.saving()))
     }
     pub fn restyle(&mut self) {
         let solid = self.solid();
@@ -1576,6 +1579,12 @@ impl App {
         if b != before {
             self.st.battery = b;
             self.dirty |= topic::POWER;
+        }
+        let was = self.st.saving();
+        self.st.saver = power::saver();
+        if was != self.st.saving() {
+            self.wallpaper();
+            self.after(Tick::Restyle, 25);
         }
         power_source_changed(before, b)
     }
@@ -2119,7 +2128,7 @@ impl App {
                 self.gfx.shared.set_family(&now.look.font);
             }
             self.look();
-            if was.look.glass != now.look.glass {
+            if was.look.glass != now.look.glass || was.look.saving != now.look.saving {
                 self.wallpaper();
             }
             self.after(Tick::Restyle, 25);
