@@ -37,6 +37,10 @@ notification, a volume change, a microphone or camera in use, a login code to co
 - stash: the last things you copied, and files you dropped on the pill, ready to be dragged out again into any program;
 - to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
 
+**Reminders.** Type `remind me in 20 min to call Ola` or `remind me tomorrow at 9 to pay` in Start. The pill says so at that time and waits until you
+are back at the computer. It does the same when something in your calendars begins. The clock next to any message brings it back in ten minutes. Five minutes
+before a video call (Zoom, Meet, Teams and others) there is a button to join it.
+
 **What you copied** opens with <kbd>Win</kbd>+<kbd>V</kbd>: texts, links, colours, files, and pictures you can actually see.
 Type to search, arrows to choose, and <kbd>Enter</kbd> puts it right where you were typing. Next to a link
 is its QR code, for the camera of your phone. What you use often can be kept for good.

@@ -285,6 +285,8 @@ pub struct Alerts {
     pub shots: bool,
     /// So do files that were downloaded.
     pub downloads: bool,
+    /// Say when something in a calendar begins. Reminders of one's own always come.
+    pub events: bool,
     pub muted: Vec<String>,
 }
 
@@ -401,7 +403,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, downloads: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, downloads: true, events: true, muted: vec![] }
     }
 }
 impl Default for Games {

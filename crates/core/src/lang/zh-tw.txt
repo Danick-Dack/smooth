@@ -21,6 +21,7 @@
 @add_minutes = 分, 分鐘
 @add_seconds = 秒, 秒鐘
 @add_timer = 計時, 倒數, 計時器, 定時
+@add_remind = 提醒我, 提醒
 window|windows = {} 個視窗
 agent waits for you|agents wait for you = {} 個代理在等你
 agent at work|agents at work = {} 個代理工作中
@@ -560,3 +561,8 @@ QR code = QR 碼
 Downloaded = 已下載
 Downloads = 下載
 A file waits in the pill once it is complete, to be opened or dragged away = 檔案下載完成後會在膠囊列中等待，可開啟或拖走
+Reminder = 提醒
+Remind me in 10 minutes = 10 分鐘後提醒我
+Join = 加入
+Events = 行程
+The pill says when something in your calendars begins = 行事曆中的行程開始時，膠囊列會提示

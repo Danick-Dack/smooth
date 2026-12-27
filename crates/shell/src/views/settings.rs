@@ -325,6 +325,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
             l.toggle(tr("Downloads"), tr("A file waits in the pill once it is complete, to be opened or dragged away"), cfg.alerts.downloads, |c| c.alerts.downloads ^= true);
+            l.toggle(tr("Events"), tr("The pill says when something in your calendars begins"), cfg.alerts.events, |c| c.alerts.events ^= true);
             l.section(tr("Agents"));
             l.switch("Claude Code", tr("The pill shows what it does. Adds hooks to its settings"), st.claude_hooks, Act::ClaudeHooks(!st.claude_hooks));
             l.pick(

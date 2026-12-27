@@ -109,6 +109,10 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if let Some(s) = quickadd::timer(q) {
         v.push(hit(&format!("{} {}", tr("Timer"), smooth_core::i18n::exact(s)), "", IconRef::Glyph(g::TIMER), tr("Command"), Act::Timer(s), 990));
     }
+    if let Some((what, at)) = quickadd::reminder(q, st.now) {
+        let what = if what.is_empty() { tr("Reminder").to_string() } else { what };
+        v.push(hit(&what, &st.moment(at), IconRef::Glyph(g::BELL), tr("Reminder"), Act::Remind(what.clone(), at), 995));
+    }
     if let Some((name, url)) = search::shortcut(q) {
         v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
     }
@@ -194,6 +198,7 @@ mod tests {
         assert_eq!(first("timer 10"), "Timer 10m");
         assert_eq!(first("таймер 10"), "Timer 10m");
         assert_eq!(first("таймер 1ч 30м"), "Timer 1h 30m");
+        assert_eq!(first("remind me in 20 min to stretch"), "stretch");
         assert_eq!(first("yt lofi beats"), "YouTube: lofi beats");
         assert_eq!(first("rust-lang.org"), "rust-lang.org");
         assert_eq!(first("shut"), "Shut down");

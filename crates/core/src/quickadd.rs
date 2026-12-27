@@ -265,6 +265,71 @@ pub fn timer(text: &str) -> Option<i64> {
         length(&[words(), vec![w]].concat(), long)
     })
 }
+/// When there is a day but no time: the morning.
+const MORNING: i64 = 9 * 60;
+
+/// `remind me in 20 min to call Ola`, `напомни завтра в 9 про отчёт` → what, and when in local seconds. The first word may be of
+/// any language. What it is about can be missing.
+pub fn reminder(text: &str, now: i64) -> Option<(String, i64)> {
+    let text = narrow(text.trim());
+    let begins = text.to_lowercase();
+    let all = locales().iter().map(Locale::words).flat_map(|w| w.remind.iter().map(move |r| (*r, w)));
+    let fits = all.filter(|(r, w)| begins.strip_prefix(r).is_some_and(|rest| w.no_spaces || rest.starts_with(char::is_whitespace)));
+    let (word, w) = fits.max_by_key(|f| f.0.len())?;
+    let say = &[words(), vec![w]].concat()[..];
+    let rest: String = text.chars().skip(word.chars().count()).collect();
+    let toks: Vec<&str> = rest.split_whitespace().collect();
+    let low: Vec<String> = toks.iter().map(|t| t.trim_matches([',', ';']).to_lowercase()).collect();
+    let about = |words: &[&str]| {
+        let low: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+        words[phrase(say, |w| &w.to, &low, 0).unwrap_or(0)..].join(" ")
+    };
+    for at in 0..low.len() {
+        let front = phrase(say, |w| &w.after, &low, at).unwrap_or(0);
+        let Some((secs, n)) = moment(say, &low[at + front..], front > 0) else { continue };
+        let end = at + front + n;
+        let behind = phrase(say, |w| &w.after, &low, end).unwrap_or(0);
+        // "a walk of 20 minutes" is about the walk.
+        if at == 0 || front + behind > 0 {
+            return Some((about(&[&toks[..at], &toks[end + behind..]].concat()), now + secs));
+        }
+    }
+    // "At 9" is a time here, there is no title for it to be a part of.
+    let bare = (1..low.len()).find(|&i| low[i].len() <= 2 && low[i].parse().is_ok_and(|h: i64| h < 24) && ends_with(say, |w| &w.at, &low[..i]) > 0 && time_at(say, &low, i).is_none());
+    let rest = toks.iter().enumerate().map(|(i, t)| if bare == Some(i) { format!("{}:00", low[i]) } else { t.to_string() }).collect::<Vec<_>>().join(" ");
+    let today = Date::of(now);
+    let e = read(say, &rest, today, today)?;
+    let title = about(&e.title.split_whitespace().collect::<Vec<_>>());
+    let start = e.day.at(e.minutes.or((e.day != today).then_some(MORNING))?);
+    // "At nine", said in the evening, is tomorrow.
+    let next = e.day == today && start <= now;
+    // Of the two nines of a day the one that is still to come.
+    let evening = start + 12 * 3600;
+    let still = bare.is_some() && e.minutes? <= 12 * 60 && evening > now && Date::of(evening) == today;
+    Some((
+        title,
+        if !next {
+            start
+        } else if still {
+            evening
+        } else {
+            start + crate::date::DAY
+        },
+    ))
+}
+/// A length in words: seconds, and how many words it takes. `an hour` needs no number.
+fn moment(say: Say, low: &[String], sure: bool) -> Option<(i64, usize)> {
+    if let Some(n) = phrase(say, |w| &w.half_hour, low, 0) {
+        return Some((1800, n));
+    }
+    // A number alone could be anything, and `15:30` is a time.
+    let long = |n: usize| length(say, &low[..n].join(" ")).filter(|_| low[..n].iter().any(|w| w.contains(char::is_alphabetic)) && !low[..n].iter().any(|w| w.contains(':')));
+    (1..=low.len().min(4)).rev().find_map(|n| Some((long(n)?, n))).or_else(|| match low.first()? {
+        w if sure && has(say, |w| &w.hours, w) => Some((3600, 1)),
+        w if sure && has(say, |w| &w.minutes, w) => Some((60, 1)),
+        _ => None,
+    })
+}
 /// `25`, `10m`, `1h 30m`, `90s`, `1:30` → seconds.
 pub fn duration(text: &str) -> Option<i64> {
     length(&words(), &narrow(text))
@@ -332,6 +397,35 @@ mod tests {
     }
     fn some() -> Vec<&'static Words> {
         say(&["en", "pl", "ru"])
+    }
+    #[test]
+    fn reminders() {
+        // Thursday, 15:00.
+        let day = Date::new(2026, 12, 24);
+        let now = day.at(15 * 60);
+        let is = |text: &str, title: &str, start: i64| assert_eq!(reminder(text, now), Some((title.into(), start)), "{text}");
+        is("remind me in 20 min to call Ola", "call Ola", now + 1200);
+        is("Remind me to call Ola in an hour", "call Ola", now + 3600);
+        is("remind in 1h 30m tea", "tea", now + 5400);
+        is("remind me in half an hour", "", now + 1800);
+        is("remind me at 6 pm to water the plants", "water the plants", day.at(18 * 60));
+        is("remind me at 9:00 gym", "gym", day.add(1).at(9 * 60));
+        is("remind me tomorrow to pay", "pay", day.add(1).at(9 * 60));
+        is("напомни через 20 минут выключить духовку", "выключить духовку", now + 1200);
+        is("Напомни мне позвонить маме через час", "позвонить маме", now + 3600);
+        is("напомни через полчаса чай", "чай", now + 1800);
+        is("напомни завтра в 9 отчёт", "отчёт", day.add(1).at(9 * 60));
+        is("напомни в 9 позвонить маме", "позвонить маме", day.at(21 * 60));
+        is("remind me to call Ola at 4", "call Ola", day.at(16 * 60));
+        is("remind me at 14 gym", "gym", day.add(1).at(14 * 60));
+        is("remind me tomorrow at 12 lunch", "lunch", day.add(1).at(12 * 60));
+        is("напомни завтра в 9:30 отчёт", "отчёт", day.add(1).at(9 * 60 + 30));
+        is("przypomnij za 10 minut o herbacie", "herbacie", now + 600);
+        is("hatırlat 20 dakika sonra çay", "çay", now + 1200);
+        for no in ["remind", "remind me", "remind me to call Ola", "reminders", "remind me at 25:00", "напомни позвонить", "tea in 20 min"] {
+            assert_eq!(reminder(no, now), None, "{no}");
+        }
+        assert_eq!(reminder("remind me a walk of 20 min", now), None);
     }
     #[test]
     fn understands() {

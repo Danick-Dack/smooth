@@ -21,6 +21,7 @@
 @add_minutes = 分, 分間
 @add_seconds = 秒, 秒間
 @add_timer = タイマー
+@add_remind = リマインド, リマインダー
 window|windows = {} 個のウィンドウ
 agent waits for you|agents wait for you = {} 件のエージェントが待っています
 agent at work|agents at work = {} 件のエージェントが作業中
@@ -560,3 +561,8 @@ QR code = QRコード
 Downloaded = ダウンロード完了
 Downloads = ダウンロード
 A file waits in the pill once it is complete, to be opened or dragged away = 完了したファイルはピルに残り、開いたりドラッグしたりできます
+Reminder = リマインダー
+Remind me in 10 minutes = 10分後にもう一度知らせる
+Join = 参加
+Events = 予定
+The pill says when something in your calendars begins = カレンダーの予定が始まるとピルが知らせます

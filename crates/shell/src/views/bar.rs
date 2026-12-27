@@ -131,6 +131,9 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                         To::Thread(id) => Act::Agent(id.clone()),
                         To::Link(l) => Act::Url(l.clone()),
                         To::File(p) => Act::Url(p.clone()),
+                        To::Begins(Some(l)) => Act::Url(l.clone()),
+                        // It is only put away.
+                        To::Begins(None) => Act::NoteOpen(t.note.id),
                         To::Update => Act::Open(What::Update),
                     },
                 )
@@ -141,6 +144,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             },
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
+            Pill::Next(_, title, Some(l)) => (format!("{}: {title}", tr("Join")), Act::Url(l)),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
@@ -681,6 +685,7 @@ fn pill(f: &mut Flow, st: &State) {
                 (To::File(p), _) => ui.picture(&IconRef::File(p.clone()), r.center(32.0, 32.0)),
                 _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
                 (_, Some(picked)) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
+                _ if matches!(to, To::Begins(_)) => ui.p.icon(g::BELL, r, 20.0, c.accent),
                 _ if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
                 _ => ui.p.icon(g::BELL, r, 20.0, c.dim),
             });
@@ -695,6 +700,15 @@ fn pill(f: &mut Flow, st: &State) {
             if let To::File(p) = to {
                 f.add(30.0, |ui, r| {
                     ui.icon_button(r.center(28.0, 28.0), g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()));
+                });
+            }
+            if let To::Begins(Some(l)) = to {
+                join(f, l);
+            }
+            if matches!(to, To::Begins(_)) || n.id != 0 && *to == To::Sender {
+                f.add(30.0, |ui, r| {
+                    let again = tr("Remind me in 10 minutes");
+                    ui.icon_button(r.center(28.0, 28.0), g::CLOCK, again, Act::Snooze).tip = Some(again.into());
                 });
             }
             f.add(30.0, |ui, r| {
@@ -749,7 +763,7 @@ fn pill(f: &mut Flow, st: &State) {
             f.sized(&percent(v), "100%", 13.0, 600, c.text);
             f.gap(16.0);
         }
-        Pill::Next(start, title) => {
+        Pill::Next(start, title, link) => {
             let min = (start - st.now + 59) / 60;
             f.gap(16.0);
             f.icon(g::CALENDAR, 15.0, c.accent);
@@ -758,9 +772,24 @@ fn pill(f: &mut Flow, st: &State) {
             f.add(w, |ui, r| ui.text(&title, r, 13.0, 600, c.text));
             f.gap(8.0);
             f.text(&if min > 0 { tr("in {}").replace("{}", &format!("{min} {}", tr("min"))) } else { tr("now").to_string() }, 12.5, 400, c.dim);
-            f.gap(18.0);
+            match link.filter(|_| min <= 5) {
+                Some(l) => {
+                    f.gap(12.0);
+                    join(f, &l);
+                    f.gap(1.0);
+                }
+                None => f.gap(18.0),
+            }
         }
     }
+}
+/// The button into a video call.
+fn join(f: &mut Flow, link: &str) {
+    let w = f.sh.measure(tr("Join"), 13.0, 600, None).0.ceil() + 28.0;
+    f.add(w, |ui, r| {
+        ui.button(r.center(w, 32.0), None, tr("Join"), Kind::Primary, Act::Url(link.into()));
+    });
+    f.gap(7.0);
 }
 
 /// `482913` → `482 913`.
