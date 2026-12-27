@@ -45,6 +45,9 @@ is its QR code, for the camera of your phone. What you use often can be kept for
 closer look and draw on it. If you do nothing, it goes away by itself, and is in the list if you need it later.
 Take one of a QR code, and the pill shows what the code says. A link opens with a click, never by itself.
 
+**A download** waits in the pill once it is complete: click to open it, drag it into a chat, or show it in its folder. This works for browsers that
+save to the *Downloads* folder of Windows.
+
 ![The clipboard list and a screenshot in the pill](docs/images/clipboard.jpg)
 
 **Start and search** open with the Windows key: apps, Steam games, settings, files, sums, a few words with a meaning

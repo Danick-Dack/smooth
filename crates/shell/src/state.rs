@@ -290,6 +290,8 @@ pub enum To {
     Thread(String),
     /// A page, asked for by a click and never opened without one.
     Link(String),
+    /// A file that was downloaded.
+    File(String),
     Update,
 }
 

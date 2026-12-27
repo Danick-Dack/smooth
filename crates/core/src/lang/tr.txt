@@ -557,3 +557,6 @@ km/h = km/h
 20 s = 20 sn
 Auto = Otomatik
 QR code = QR kodu
+Downloaded = İndirildi
+Downloads = İndirilenler
+A file waits in the pill once it is complete, to be opened or dragged away = Tamamlanan dosya kapsülde bekler, açabilir veya sürükleyebilirsiniz
