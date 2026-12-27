@@ -20,6 +20,8 @@
 @add_minutes = 분
 @add_seconds = 초
 @add_timer = 타이머
+@add_remind = 알림
+@add_after = 후, 후에, 뒤, 뒤에
 window|windows = 창 {}개
 agent waits for you|agents wait for you = 에이전트 {}개가 기다리는 중
 agent at work|agents at work = 에이전트 {}개 작업 중
@@ -553,3 +555,8 @@ km/h = km/h
 10 s = 10초
 20 s = 20초
 Auto = 자동
+Reminder = 알림
+Remind me in 10 minutes = 10분 후 다시 알림
+Join = 참여
+Events = 일정
+The pill says when something in your calendars begins = 캘린더의 일정이 시작되면 캡슐이 알려 줍니다

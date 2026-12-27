@@ -38,6 +38,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Tick {
     Minute,
     Second,
+    /// Something in the calendar begins.
+    Begins,
     Stats,
     /// Something the pill shows has run out.
     Pill,
@@ -206,6 +208,8 @@ pub struct App {
     /// The player whose sound moves the bars.
     listening: Option<String>,
     used: (String, i64),
+    /// Until when it has been told what begins, in local time.
+    begun: i64,
     /// The last notification shown, and when.
     said: (String, Instant),
     /// How many times in a row the screens could not be set up.
@@ -314,6 +318,7 @@ impl App {
             visible: true,
             listening: None,
             used: (String::new(), util::now()),
+            begun: util::local_now(),
             said: (String::new(), Instant::now()),
             failed: 0,
             tray_click: None,
@@ -550,6 +555,7 @@ impl App {
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
                 self.screen_time();
+                self.begins();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Second => {
@@ -558,6 +564,7 @@ impl App {
                 }
                 self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
             }
+            Tick::Begins => self.begins(),
             Tick::Stats => {
                 let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
                     Some(What::Widget(i)) => Some(*i),
@@ -578,8 +585,13 @@ impl App {
             }
             Tick::Pill => {
                 let now = Instant::now();
-                if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
-                    self.st.toast = None;
+                if let Some(t) = self.st.toast.as_mut().filter(|t| t.until <= now) {
+                    // Whoever is away for a moment finds it when they are back.
+                    if matches!(t.to, To::Begins(_)) && (self.game || util::idle_seconds() > 30) {
+                        t.until = now + Duration::from_secs(30);
+                    } else {
+                        self.st.toast = None;
+                    }
                 }
                 if self.st.code.as_ref().is_some_and(|c| c.until <= now) {
                     self.st.code = None;
@@ -1862,7 +1874,9 @@ impl App {
                 return;
             }
         }
-        if self.st.cfg.alerts.in_pill && !self.quiet() {
+        // A reminder does not make room for a message, which is in the list anyway.
+        let begins = self.st.toast.as_ref().is_some_and(|t| matches!(t.to, To::Begins(_)) && t.until > Instant::now());
+        if self.st.cfg.alerts.in_pill && !self.quiet() && !begins {
             self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
             self.dirty |= topic::NOTES;
         }
@@ -2091,6 +2105,30 @@ impl App {
         }
     }
 
+    /// Tell what has begun since the last time, and be back when the next thing does.
+    fn begins(&mut self) {
+        let (from, now) = (self.begun, util::local_now());
+        self.begun = now;
+        let calendars = self.st.cfg.alerts.events && !self.quiet();
+        let events = self.st.events.iter().filter(|e| !e.all_day && calendars).map(|e| (e.start, &e.title, e.link.clone()));
+        // Without a time they are kept at midnight.
+        let own = self.st.own.iter().filter(|e| smooth_core::date::minutes(e.start) != 0).map(|e| (e.start, &e.title, smooth_core::ics::meeting(&e.title).map(str::to_string)));
+        let all: Vec<_> = events.chain(own).collect();
+        // The computer may have slept through it, but what is older than some hours is of no use any more.
+        let last = all.iter().filter(|e| e.0 > from.max(now - 6 * 3600) && e.0 <= now).max_by_key(|e| e.0).map(|e| (e.0, e.1.clone(), e.2.clone()));
+        let next = all.iter().map(|e| e.0 - now).filter(|s| (1..=60).contains(s)).min();
+        if let Some(s) = next {
+            self.after(Tick::Begins, s as u64 * 1000);
+        }
+        let Some((start, title, link)) = last else { return };
+        unsafe {
+            let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+        }
+        self.say(&title, &self.st.moment(start));
+        if let Some(t) = &mut self.st.toast {
+            (t.to, t.until) = (To::Begins(link), Instant::now() + Duration::from_secs(30));
+        }
+    }
     fn timer_done(&mut self) {
         let Some(t) = self.st.timer.take() else { return };
         unsafe {

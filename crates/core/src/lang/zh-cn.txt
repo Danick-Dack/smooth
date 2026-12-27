@@ -21,6 +21,7 @@
 @add_minutes = 分, 分钟
 @add_seconds = 秒, 秒钟
 @add_timer = 计时, 倒计时, 计时器, 定时
+@add_remind = 提醒我, 提醒
 window|windows = {} 个窗口
 agent waits for you|agents wait for you = {} 个智能体等待你处理
 agent at work|agents at work = {} 个智能体工作中
@@ -554,3 +555,8 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自动
+Reminder = 提醒
+Remind me in 10 minutes = 10 分钟后提醒我
+Join = 加入
+Events = 日程
+The pill says when something in your calendars begins = 日历中的日程开始时，胶囊会提示

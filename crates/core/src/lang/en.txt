@@ -19,3 +19,7 @@
 @add_minutes = m, min, mins, minute, minutes
 @add_seconds = s, sec, secs, second, seconds
 @add_timer = timer
+@add_remind = remind me, remind, reminder
+@add_after = in, in a, in an, after
+@add_half_hour = half an hour
+@add_to = to

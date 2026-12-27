@@ -85,6 +85,13 @@ pub struct Words {
     pub minutes: Phrases,
     pub seconds: Phrases,
     pub timer: Phrases,
+    /// Begin a reminder: "remind me".
+    pub remind: Phrases,
+    /// In front of a length or behind it, they make a moment of it: "in 20 minutes".
+    pub after: Phrases,
+    pub half_hour: Phrases,
+    /// Joins what to do to the rest: "remind me to call".
+    pub to: Phrases,
 }
 impl Words {
     fn set(&mut self, name: &str, value: &'static str) {
@@ -106,6 +113,10 @@ impl Words {
             "minutes" => &mut self.minutes,
             "seconds" => &mut self.seconds,
             "timer" => &mut self.timer,
+            "remind" => &mut self.remind,
+            "after" => &mut self.after,
+            "half_hour" => &mut self.half_hour,
+            "to" => &mut self.to,
             _ => return,
         };
         *to = list(value);

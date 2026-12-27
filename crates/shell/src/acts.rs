@@ -151,6 +151,21 @@ impl App {
             }
             Act::Timer(s) => self.timer(s, false),
             Act::Focus => self.timer(self.st.cfg.home.focus_minutes * 60, true),
+            Act::Remind(what, start) => {
+                let when = self.st.moment(start);
+                self.remind(what.clone(), start);
+                self.close(true);
+                self.say(&what, &when);
+            }
+            Act::Snooze => {
+                if let Some(t) = self.st.toast.take() {
+                    let n = &t.note;
+                    // Of a reminder the title says everything, below it is only the time.
+                    let words = if matches!(t.to, To::Begins(_)) || n.body.is_empty() { n.title.clone() } else { format!("{}: {}", n.title, n.body.replace('\n', " ")) };
+                    self.remind(words.chars().take(200).collect(), util::local_now() + 600);
+                }
+                self.dirty |= topic::NOTES;
+            }
             Act::TimerPause => {
                 if let Some(t) = &mut self.st.timer {
                     match t.paused.take() {
@@ -518,8 +533,13 @@ impl App {
         self.after(Tick::Save, 500);
         self.dirty |= topic::LISTS;
     }
+    fn remind(&mut self, title: String, start: i64) {
+        self.st.own.push(OwnEvent { title, start });
+        self.events_changed();
+    }
     fn events_changed(&mut self) {
         self.unsaved.own = true;
+        self.after(Tick::Begins, 0);
         self.after(Tick::Save, 500);
         self.dirty |= topic::AGENDA;
     }

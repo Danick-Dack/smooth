@@ -176,6 +176,10 @@ pub enum Act {
     Media(os::media::Cmd),
     Timer(i64),
     Focus,
+    /// What about, and when.
+    Remind(String, i64),
+    /// What the pill tells about, once more in ten minutes.
+    Snooze,
     TimerPause,
     TimerStop,
     Tab(Tab),
@@ -280,6 +284,8 @@ pub enum To {
     Sender,
     /// A thread of T3 Code.
     Thread(String),
+    /// Something begins now, maybe with a video call.
+    Begins(Option<String>),
     Update,
 }
 
@@ -340,10 +346,13 @@ pub enum Pill {
     Code,
     Timer,
     Media,
-    /// When it starts, and its title.
-    Next(i64, String),
+    /// When it starts, its title, and the address of its video call.
+    Next(i64, String, Option<String>),
     Idle,
 }
+
+/// How long before a video call the pill offers to join it, in seconds.
+const CALL: i64 = 300;
 
 pub struct State {
     pub cfg: Config,
@@ -530,6 +539,15 @@ impl State {
     pub fn clock(&self, minutes: i64) -> String {
         smooth_core::date::clock(minutes, self.h24())
     }
+    /// `18:00`, with the day in front if it is another one.
+    pub fn moment(&self, at: i64) -> String {
+        let (day, time) = (Date::of(at), self.clock(minutes(at)));
+        if day == self.today() {
+            time
+        } else {
+            format!("{}, {time}", smooth_core::i18n::long_date(day))
+        }
+    }
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())
     }
@@ -604,12 +622,15 @@ impl State {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
+        } else if let Some((start, title, Some(link))) = self.next_event().filter(|e| e.2.is_some() && e.0 - self.now <= CALL) {
+            // Nobody wants to look for the link while the others are waiting.
+            Pill::Next(start, title.into(), Some(link.into()))
         } else if self.timer.is_some() {
             Pill::Timer
         } else if self.track.as_ref().is_some_and(|t| t.playing) {
             Pill::Media
-        } else if let Some((start, title)) = self.next_event() {
-            Pill::Next(start, title.into())
+        } else if let Some((start, title, link)) = self.next_event() {
+            Pill::Next(start, title.into(), link.map(str::to_string))
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
         } else if self.track.is_some() {
@@ -637,10 +658,10 @@ impl State {
         t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
     }
     /// The first event starting within the hour, own ones included.
-    fn next_event(&self) -> Option<(i64, &str)> {
-        let events = self.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str()));
+    fn next_event(&self) -> Option<(i64, &str, Option<&str>)> {
+        let events = self.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str(), e.link.as_deref()));
         // Without a time they are kept at midnight.
-        let own = self.own.iter().filter(|e| minutes(e.start) != 0).map(|e| (e.start, e.title.as_str()));
+        let own = self.own.iter().filter(|e| minutes(e.start) != 0).map(|e| (e.start, e.title.as_str(), smooth_core::ics::meeting(&e.title)));
         events.chain(own).filter(|e| (self.now - 300..=self.now + 3600).contains(&e.0)).min_by_key(|e| e.0)
     }
     /// Events of one day, own ones included, in order: start, end, title, place, index of an own event.
@@ -691,7 +712,7 @@ mod tests {
     fn a_holiday_lasts_all_day() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let d = Date::new(2026, 12, 24);
-        st.events = vec![Event { title: "Holiday".into(), place: String::new(), start: d.at(0), end: d.add(2).at(0), all_day: true }];
+        st.events = vec![Event { title: "Holiday".into(), place: String::new(), start: d.at(0), end: d.add(2).at(0), all_day: true, link: None }];
         for day in [d, d.add(1)] {
             let v = st.agenda(day);
             assert_eq!((v.len(), v[0].0, v[0].1), (1, day.at(0), day.add(1).at(0)));
@@ -705,9 +726,16 @@ mod tests {
         let own = |title: &str, start| OwnEvent { title: title.into(), start };
         st.now = d.at(14 * 60 + 30);
         st.own = vec![own("Later", d.at(16 * 60)), own("Dentist", d.at(15 * 60))];
-        assert_eq!(st.pill(), Pill::Next(d.at(15 * 60), "Dentist".into()));
-        st.events = vec![Event { title: "Call".into(), place: String::new(), start: d.at(14 * 60 + 45), end: d.at(15 * 60), all_day: false }];
-        assert_eq!(st.pill(), Pill::Next(d.at(14 * 60 + 45), "Call".into()));
+        assert_eq!(st.pill(), Pill::Next(d.at(15 * 60), "Dentist".into(), None));
+        st.events = vec![Event { title: "Call".into(), place: String::new(), start: d.at(14 * 60 + 45), end: d.at(15 * 60), all_day: false, link: None }];
+        assert_eq!(st.pill(), Pill::Next(d.at(14 * 60 + 45), "Call".into(), None));
+        // A call comes before the music, but not an hour ahead.
+        st.events[0].link = Some("https://meet.jit.si/a".into());
+        st.timer = Some(Timer { total: 60, ends: Instant::now() + Duration::from_secs(60), paused: None, focus: false });
+        assert_eq!(st.pill(), Pill::Timer);
+        st.now = d.at(14 * 60 + 41);
+        assert!(matches!(st.pill(), Pill::Next(_, _, Some(_))));
+        st.timer = None;
         // One without a time is kept at midnight, and does not start then.
         st.now = d.at(23 * 60 + 30);
         st.own = vec![own("Birthday", d.add(1).at(0))];
