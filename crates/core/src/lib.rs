@@ -12,6 +12,7 @@ pub mod ics;
 pub mod layout;
 pub mod looks;
 pub mod lyrics;
+pub mod qr;
 pub mod quickadd;
 pub mod reading;
 pub mod release;

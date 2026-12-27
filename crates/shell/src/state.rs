@@ -288,6 +288,8 @@ pub enum To {
     Sender,
     /// A thread of T3 Code.
     Thread(String),
+    /// A page, asked for by a click and never opened without one.
+    Link(String),
     Update,
 }
 

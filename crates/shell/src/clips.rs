@@ -82,7 +82,18 @@ impl App {
                 self.forget_pictures(gone);
             }
         }
+        if let Some(code) = &c.code {
+            self.keep(StashKind::Text(code.clone()));
+        }
         self.keep_as(c.kind, c.picture);
+        if let Some(code) = c.code.filter(|_| !self.game) {
+            // Whoever takes a picture of a code wants what is in it, not the picture.
+            self.say(tr("QR code"), &code);
+            if let Some(t) = self.st.toast.as_mut().filter(|_| code.starts_with("https://") || code.starts_with("http://")) {
+                t.to = To::Link(code);
+            }
+            return;
+        }
         let Some(id) = self.st.stash.items.first().map(|i| i.id) else { return };
         if editing {
             self.sketch = Some(id);

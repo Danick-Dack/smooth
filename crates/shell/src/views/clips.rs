@@ -321,8 +321,15 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
             None if i.link().is_some() => {
                 let (t, w) = (t.trim(), a.w - 24.0);
                 let h = ui.p.height(t, 12.5, 400, w).min(120.0);
-                let mut a = a.center(w, 72.0 + 16.0 + 24.0 + 4.0 + h);
-                tile(ui, i, a.cut_top(72.0).center(72.0, 72.0), 20.0);
+                // For the camera of a phone; without one in reach it is as good a picture as any.
+                let code = smooth_core::qr::code(t);
+                let face = if code.is_some() { (a.h - 44.0 - h).min(w).min(196.0) } else { 72.0 };
+                let mut a = a.center(w, face + 16.0 + 24.0 + 4.0 + h);
+                let q = a.cut_top(face).center(face, face);
+                match &code {
+                    Some(k) => squares(ui, k, q),
+                    None => tile(ui, i, q, 20.0),
+                }
                 a.cut_top(16.0);
                 let site = title(i);
                 ui.center(site.split(['/', '?', '#']).next().unwrap_or(&site), a.cut_top(24.0), 17.0, 600, c.text);
@@ -358,6 +365,15 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
         }
         _ => tile(ui, i, a.center(96.0, 96.0), 22.0),
     }
+}
+/// A QR code, always dark on light: many cameras do not read the other way round.
+fn squares(ui: &Ui, (n, dark): &(usize, Vec<bool>), r: Rect) {
+    // Drawn larger than it is shown, so that no light lines come between the squares.
+    const K: usize = 8;
+    let w = n * K;
+    let bgra = (0..w * w).flat_map(|i| if dark[i / w / K * n + i % w / K] { [20, 17, 17, 255] } else { [255; 4] }).collect();
+    ui.p.image(&smooth_compose::Bitmap::new(w as u32, w as u32, bgra), r, 14.0, 1.0);
+    ui.p.stroke(r, 14.0, 1.0, ui.c.line);
 }
 /// A picture as large as fits, but a small one is not blown up much.
 fn framed(ui: &Ui, b: &smooth_compose::Bitmap, a: Rect) {
