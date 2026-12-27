@@ -16,6 +16,8 @@ struct Item {
 }
 const ROW: f32 = 34.0;
 const GAP: f32 = 9.0;
+/// The languages are many, so they stand beside each other.
+const LINES: usize = 12;
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
 /// Leaves the place of the icon empty.
@@ -163,13 +165,28 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     let v = items(st, ctx.monitor, m);
     let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 });
     let w = w.fold(120.0, f32::max).min(320.0);
-    (w.ceil() + 68.0, v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>() + 14.0)
+    let (columns, lines) = columns(m, v.len());
+    let tall = v.iter().take(lines).map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>();
+    ((w.ceil() + 54.0) * columns as f32 + 14.0, tall + 14.0)
+}
+
+/// How many columns a menu has, and the lines in each.
+fn columns(m: &Menu, items: usize) -> (usize, usize) {
+    let n = if matches!(m, Menu::Language) { items.div_ceil(LINES).max(1) } else { 1 };
+    (n, items.div_ceil(n))
 }
 
 pub fn draw(ui: &mut Ui, m: &Menu) {
     let c = ui.c;
-    let mut a = ui.p.area().inset(7.0, 7.0);
-    for i in items(ui.st, ui.ctx.monitor, m) {
+    let all = ui.p.area().inset(7.0, 7.0);
+    let mut a = all;
+    let v = items(ui.st, ui.ctx.monitor, m);
+    let (columns, lines) = columns(m, v.len());
+    let wide = all.w / columns as f32;
+    for (n, i) in v.into_iter().enumerate() {
+        if n % lines.max(1) == 0 {
+            a = rect(all.x + (n / lines.max(1)) as f32 * wide, all.y, wide, all.h);
+        }
         let Some(i) = i else {
             let r = a.cut_top(GAP);
             ui.p.fill(rect(r.x + 8.0, r.cy() - 0.5, r.w - 16.0, 1.0), 0.0, c.line);

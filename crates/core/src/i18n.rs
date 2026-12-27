@@ -30,6 +30,14 @@ enum Rule {
     Polish,
     /// 1 and 21, 2-4 and 22-24, the rest, with the teens as the rest.
     EastSlavic,
+    /// 1 and 21 against the rest, with 11 as the rest.
+    Latvian,
+    /// 1 and 21, 2-9 and 22-29, the rest, with the teens as the rest.
+    Lithuanian,
+    /// 1, then 0 and what ends in 01-19, the rest.
+    Romanian,
+    /// What ends in 01, in 02, in 03 and 04, the rest.
+    Slovenian,
 }
 impl Rule {
     fn form(self, n: u64) -> usize {
@@ -46,14 +54,24 @@ impl Rule {
             (Rule::EastSlavic, 1, t) if t != 11 => 0,
             (Rule::Polish | Rule::EastSlavic, 2..=4, t) if !(12..=14).contains(&t) => 1,
             (Rule::Polish | Rule::EastSlavic, ..) => 2,
+            (Rule::Latvian, 1, t) => (t == 11) as usize,
+            (Rule::Latvian, ..) => 1,
+            (Rule::Lithuanian, _, 11..=19) | (Rule::Lithuanian, 0, _) => 2,
+            (Rule::Lithuanian, 1, _) => 0,
+            (Rule::Lithuanian, ..) => 1,
+            (Rule::Romanian, ..) if n == 1 => 0,
+            (Rule::Romanian, _, t) => 2 - (n == 0 || (1..=19).contains(&t)) as usize,
+            (Rule::Slovenian, _, t @ 1..=4) => (t as usize - 1).min(2),
+            (Rule::Slovenian, ..) => 3,
         }
     }
     #[cfg(test)]
     fn forms(self) -> usize {
         match self {
             Rule::One => 1,
-            Rule::OneOther | Rule::French => 2,
-            Rule::Czech | Rule::Polish | Rule::EastSlavic => 3,
+            Rule::OneOther | Rule::French | Rule::Latvian => 2,
+            Rule::Czech | Rule::Polish | Rule::EastSlavic | Rule::Lithuanian | Rule::Romanian => 3,
+            Rule::Slovenian => 4,
         }
     }
 }
@@ -176,6 +194,10 @@ impl Head {
                         "czech" => Rule::Czech,
                         "polish" => Rule::Polish,
                         "east-slavic" => Rule::EastSlavic,
+                        "latvian" => Rule::Latvian,
+                        "lithuanian" => Rule::Lithuanian,
+                        "romanian" => Rule::Romanian,
+                        "slovenian" => Rule::Slovenian,
                         _ => Rule::OneOther,
                     }
                 }
@@ -238,7 +260,10 @@ macro_rules! languages {
     };
 }
 // English first, then by name. A new language is added here and gets its file in `lang/`.
-languages!("en" "cs" "de" "es" "fr" "it" "hu" "pl" "pt" "vi" "tr" "ru" "ja" "zh-cn" "zh-tw" "ko");
+languages!(
+    "en" "cs" "da" "de" "et" "es" "fr" "hr" "id" "it" "lv" "lt" "hu" "nl" "nb" "pl" "pt" "ro" "sk" "sl" "sr" "fi" "sv" "vi" "tr"
+    "el" "bg" "ru" "hi" "th" "ja" "zh-cn" "zh-tw" "ko"
+);
 
 pub fn locales() -> &'static [Locale] {
     &LOCALES
@@ -431,7 +456,14 @@ mod tests {
             ("es-MX", "es"),
             ("de-AT", "de"),
             ("ja-JP", "ja"),
-            ("sv-SE", "en"),
+            ("sv-SE", "sv"),
+            ("nb-NO", "nb"),
+            ("nn-NO", "nb"),
+            ("sr-Latn-RS", "sr"),
+            ("sr-Cyrl-RS", "sr"),
+            ("el-GR", "el"),
+            ("hi-IN", "hi"),
+            ("sw-KE", "en"),
         ];
         for (name, code) in some {
             assert_eq!(detect(name), code, "{name}");
@@ -460,6 +492,14 @@ mod tests {
         set_language("fr");
         assert_eq!([plural(0, "day", "days"), plural(1, "day", "days"), plural(2, "day", "days")], ["0 jour", "1 jour", "2 jours"].map(String::from));
         set_language("en");
+    }
+    #[test]
+    fn the_rules_of_numbers() {
+        let of = |r: Rule| [0, 1, 2, 3, 5, 11, 12, 19, 20, 21, 22, 101, 102, 111, 120].map(|n| r.form(n));
+        assert_eq!(of(Rule::Latvian), [1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1]);
+        assert_eq!(of(Rule::Lithuanian), [2, 0, 1, 1, 1, 2, 2, 2, 2, 0, 1, 0, 1, 2, 2]);
+        assert_eq!(of(Rule::Romanian), [1, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 2]);
+        assert_eq!(of(Rule::Slovenian), [3, 0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 0, 1, 3, 3]);
     }
     #[test]
     fn catalogs_are_whole() {
