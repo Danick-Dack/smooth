@@ -54,7 +54,9 @@ pub struct Flight {
     pub fresh: bool,
 }
 /// How long a screenshot stays after somebody looked at it, and after a drag that came to nothing.
-const LINGER: Duration = Duration::from_millis(2500);
+const LINGER: Duration = Duration::from_secs(5);
+/// A screenshot waits this many times as long as a notification: it is there to be used.
+const SHOT_LONGER: u64 = 3;
 const AGAIN: Duration = Duration::from_secs(5);
 /// The Snipping Tool tells about its screenshot too.
 const SNIPPING: &str = "Microsoft.ScreenSketch_";
@@ -392,7 +394,7 @@ impl App {
             self.close(false);
         }
         let away = !self.motion.flight().is_zero();
-        let until = now + Duration::from_secs(self.st.cfg.alerts.seconds as u64) + self.motion.flight();
+        let until = now + Duration::from_secs(self.st.cfg.alerts.seconds as u64 * SHOT_LONGER) + self.motion.flight();
         self.st.shot = Some(Shot { id, until, away });
         self.flight = away.then(|| Flight { picture: b, at: self.pointer(), width: 230.0, fresh: true });
         self.dirty |= topic::PILL | topic::NOTES;

@@ -7,6 +7,7 @@ those who use Smooth: what they will notice, in plain words.
 
 ### New
 
+- A screenshot waits three times as long in the pill, and its preview stays open while a button in it says what it does.
 - *Paste as…* for a copied text: without formatting, in capital or small letters, in one line, or as a list.
 - A screenshot has three new buttons: cover what is private in it (mail addresses, phone numbers, cards, keys), make it small enough to send, and keep it in front of all windows. Look at a covered picture before you send it: what Windows cannot read stays visible.
 - *Record the screen* and *Record a GIF* in Start: drag over the part you want to show. The pill stops it, and the film waits there to be dragged into a chat. Without sound.
