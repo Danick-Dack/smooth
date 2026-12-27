@@ -80,6 +80,23 @@ pub enum Msg {
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
+    /// What each window of Explorer shows.
+    Folders(Vec<(isize, String)>),
+    /// A command in a terminal is done.
+    Ended(os::commands::Ended),
+    /// Everything that starts with Windows.
+    Startup(Vec<String>),
+    Builds(Vec<smooth_core::builds::Build>),
+    Space(Option<smooth_core::space::Story>),
+    /// Who has this file or folder in use, and where that was asked.
+    Holders(String, Vec<os::holders::Holder>, crate::acts::At),
+    /// The new picture.
+    Redacted(Result<Copied, String>),
+    /// The new file, and how large it was before and is now.
+    Squeezed(Option<(String, u64, u64)>),
+    /// A part of the screen is being filmed, and then the film.
+    Recording,
+    Recorded(Result<String, String>),
 }
 
 /// A way back to the interface's thread, which it wakes up.
@@ -592,4 +609,125 @@ pub fn choose_icon(link: &Link, id: String) {
             link.send(Msg::ChosenIcon(id, p));
         }
     });
+}
+
+/// What the windows of Explorer show, to open them again later.
+pub fn folders(link: &Link) {
+    let link = link.clone();
+    thread("folders", move || {
+        // Explorer tells it a quarter of a second after the window has its title.
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        link.send(Msg::Folders(os::wins::folders()));
+    });
+}
+/// Ask GitHub through `gh`, which has signed in there.
+pub fn builds(link: &Link) {
+    let link = link.clone();
+    thread("builds", move || {
+        let query = format!("query={}", smooth_core::builds::QUERY);
+        let answer = crate::update::gh(&["graphql", "-f", &query]).and_then(|b| smooth_core::builds::read(&String::from_utf8_lossy(&b)));
+        if let Some(b) = answer {
+            link.send(Msg::Builds(b));
+        }
+    });
+}
+/// What has changed on the disk in the last week. `may`: look at it, if that was not done today.
+pub fn space(link: &Link, may: bool) {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, SeqCst) {
+        return;
+    }
+    let link = link.clone();
+    thread("space", move || {
+        let file = data_dir().join("space.json");
+        let mut looks: Vec<smooth_core::space::Look> = smooth_core::store::load(&file);
+        let today = Date::of(os::util::local_now());
+        // As long as as much is free as last time, there is nothing to explain.
+        let same = |l: &smooth_core::space::Look| l.day == today || l.day.add(7) > today && os::space::free().is_some_and(|f| f.abs_diff(l.free) < 1 << 30);
+        if may && !looks.last().is_some_and(same) {
+            if let Some(l) = os::space::look(today) {
+                smooth_core::space::keep(&mut looks, l);
+                let _ = smooth_core::store::save(&file, &looks);
+            }
+        }
+        link.send(Msg::Space(smooth_core::space::story(&looks)));
+        BUSY.store(false, SeqCst);
+    });
+}
+pub fn holders(link: &Link, path: String, at: crate::acts::At) {
+    let link = link.clone();
+    thread("holders", move || {
+        let all = os::holders::holders(&path);
+        link.send(Msg::Holders(path, all, at));
+    });
+}
+/// A copy of a picture without what is private in it.
+pub fn redact(link: &Link, path: String) {
+    let link = link.clone();
+    thread("redact", move || {
+        let work = || {
+            let mut p = os::image::load(&path, 0).map_err(|_| tr("That did not work"))?;
+            let lines = os::ocr::read(&p).map_err(|_| tr("Windows has no text recognition for your languages"))?;
+            let places = smooth_core::private::places(&lines);
+            if places.is_empty() {
+                return Err(tr("Nothing private was found"));
+            }
+            for r in &places {
+                cover(&mut p, *r);
+            }
+            // Of the screen, as the first one was.
+            keep_picture(&p, None, "snippingtool").ok_or(tr("That did not work"))
+        };
+        link.send(Msg::Redacted(work().map_err(String::from)));
+    });
+}
+/// One colour and nothing else: what is only blurred can be brought back.
+fn cover(p: &mut Pixels, r: smooth_core::Rect) {
+    let side = |v: f32, most: u32| (v.max(0.0) as usize).min(most as usize);
+    let (x0, x1) = (side(r.x, p.w), side(r.right().ceil(), p.w));
+    for y in side(r.y, p.h)..side(r.bottom().ceil(), p.h) {
+        for q in p.bgra[(y * p.w as usize + x0) * 4..(y * p.w as usize + x1) * 4].as_chunks_mut::<4>().0 {
+            *q = [36, 32, 32, 255];
+        }
+    }
+}
+/// A copy of a picture that is no larger than `most` bytes.
+pub fn squeeze(link: &Link, path: String, most: usize) {
+    let link = link.clone();
+    thread("squeeze", move || {
+        let work = || {
+            let p = os::image::load(&path, 0).ok()?;
+            let b = os::image::squeeze(&p, most)?;
+            let now = os::util::local_now();
+            let dir = data_dir().join("stash").join(format!("small-{now}-{most}"));
+            std::fs::create_dir_all(&dir).ok()?;
+            let to = dir.join(format!("{}.jpg", os::util::file_stem(&path)));
+            smooth_core::store::write_atomic(&to, &b).ok()?;
+            Some((to.to_string_lossy().into_owned(), std::fs::metadata(&path).map_or(0, |m| m.len()), b.len() as u64))
+        };
+        link.send(Msg::Squeezed(work()));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "needs a picture: PICTURE=in.png, writes in.png.out.png"]
+    fn live_redact() {
+        let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+        let path = std::env::var("PICTURE").unwrap();
+        let mut p = os::image::load(&path, 0).unwrap();
+        let places = smooth_core::private::places(&os::ocr::read(&p).unwrap());
+        println!("{places:?}");
+        places.iter().for_each(|r| cover(&mut p, *r));
+        os::image::save_png(std::path::Path::new(&format!("{path}.out.png")), &p).unwrap();
+    }
+    #[test]
+    fn covers_all_of_it_and_nothing_else() {
+        let mut p = Pixels { w: 10, h: 6, bgra: vec![255; 240] };
+        cover(&mut p, smooth_core::rect(7.5, -3.0, 9.0, 5.0));
+        let dark: Vec<_> = (0..60).filter(|i| p.bgra[i * 4] == 36).collect();
+        assert_eq!(dark, [7, 8, 9, 17, 18, 19]);
+    }
 }

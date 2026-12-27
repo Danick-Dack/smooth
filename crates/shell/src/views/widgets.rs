@@ -29,7 +29,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Widget(i) => match i {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
-            Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
+            Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0 + if st.cfg.general.space { 58.0 } else { 0.0 }),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(780.0)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
@@ -42,6 +42,28 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         },
         _ => (300.0, 200.0),
     }
+}
+
+/// Where the space on the system disk went in the last days.
+fn space(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    ui.card(r);
+    let mut q = r.inset(14.0, 7.0);
+    let top = q.cut_top(18.0);
+    let Some(s) = &st.space else {
+        ui.text(tr("Where the space goes"), top, 13.0, 600, c.text);
+        return ui.text(tr("Nothing to compare with yet"), q, 12.0, 400, c.dim);
+    };
+    let days = tr("In {}").replace("{}", &plural(s.days as u64, "day", "days"));
+    let sign = if s.free < 0 { "−" } else { "+" };
+    let mut top = top;
+    ui.right(&tr("{} free").replace("{}", &format!("{sign}{}", bytes(s.free.unsigned_abs()))), top.cut_right(170.0), 13.0, 600, if s.free < 0 { c.warn } else { c.good });
+    ui.text(&days, top, 13.0, 600, c.text);
+    let Some((folder, grown)) = &s.most else { return ui.text(tr("No folder has grown much"), q, 12.0, 400, c.dim) };
+    let name = folder.trim_end_matches('\\').rsplit('\\').next().unwrap_or(folder);
+    let line = format!("{}: {name} +{}", tr("Most of it"), bytes(*grown));
+    ui.text(&line, q, 12.0, 400, c.dim);
+    ui.spot(r, &format!("{days}. {line}"), 16.0, Act::Url(folder.clone())).tip = Some(folder.clone());
 }
 
 fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
@@ -126,6 +148,9 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 ui.p.fill(b, 3.5, c.track);
                 ui.p.fill(rect(b.x, b.y, (b.w * v).max(7.0), b.h), 3.5, load_color(&c, v));
                 ui.spot(r, &name, 16.0, Act::Url(format!("{}:\\", d.letter)));
+            }
+            if st.cfg.general.space {
+                space(ui, a.cut_top(58.0).inset(0.0, 4.0));
             }
             a.cut_top(6.0);
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));

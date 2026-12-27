@@ -71,24 +71,42 @@ pub fn watch(pid: u32) {
     }
 }
 
+const BAR: &str = "Local\\SmoothShell-bar";
 /// Each data folder has its own instance.
 fn name() -> HSTRING {
     let id = util::data_dir().to_string_lossy().to_lowercase().bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
     HSTRING::from(format!("Local\\SmoothShell-{id:016x}"))
 }
 fn running() -> bool {
-    unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &name()).map(|m| CloseHandle(m)).is_ok() }
+    held(&name())
 }
-/// `true` when this is the only instance using this data folder.
-pub fn alone() -> bool {
+/// Is there a copy in place of the taskbar?
+pub fn replaced() -> bool {
+    held(&HSTRING::from(BAR))
+}
+fn held(name: &HSTRING) -> bool {
+    unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, name).map(|m| CloseHandle(m)).is_ok() }
+}
+/// `true` when this is the only instance using this data folder. Two bars would lie on top of each
+/// other, so of those that replace the taskbar there is one, whatever its folder.
+pub fn alone(trial: bool) -> bool {
+    let Some(own) = hold(&name()) else { return false };
+    if trial || hold(&HSTRING::from(BAR)).is_some() {
+        return true;
+    }
+    // Asked again in a moment, and then it must not be in its own way.
+    let _ = unsafe { CloseHandle(own) };
+    false
+}
+/// Kept open until the process ends, but not if it belongs to somebody else: it would outlive them.
+fn hold(name: &HSTRING) -> Option<HANDLE> {
     unsafe {
-        let Ok(m) = CreateMutexW(None, false, &name()) else { return false };
-        // Kept open until the process ends, but not if it belongs to somebody else: it would outlive them.
+        let m = CreateMutexW(None, false, name).ok()?;
         let ours = GetLastError() != ERROR_ALREADY_EXISTS;
         if !ours {
             let _ = CloseHandle(m);
         }
-        ours
+        ours.then_some(m)
     }
 }
 /// Wait for a process to end, but not for longer than that.

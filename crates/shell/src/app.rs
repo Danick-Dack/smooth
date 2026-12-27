@@ -83,6 +83,13 @@ pub enum Tick {
     Restyle,
     Display,
     Trim,
+    /// Put the windows back where they were with these screens.
+    Places,
+    /// The windows of a scene have opened.
+    Scene,
+    Builds,
+    /// Where does the space on the disk go?
+    Space,
     /// The second click of a double click on a tray icon did not come.
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
@@ -241,6 +248,13 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    pub desk: crate::desk::Desk,
+    /// Tells the one that waits for commands whether a terminal is open.
+    pub commands: Sender<bool>,
+    /// What GitHub said last.
+    pub builds: Option<Vec<smooth_core::builds::Build>>,
+    /// Who talks, and whose music is down for that.
+    pub hushed: (Vec<String>, Vec<String>),
     quit: bool,
 }
 
@@ -255,7 +269,12 @@ fn power_source_changed(before: Option<power::Battery>, after: Option<power::Bat
 impl App {
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
-        let cfg = Config::load(&file("config.toml"));
+        let mut cfg = Config::load(&file("config.toml"));
+        if run.trial && crate::guard::replaced() {
+            // At the other edge, or one bar would lie on top of the other.
+            let real = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default().join(smooth_core::APP).join("config.toml");
+            cfg.bar.edge = if Config::load(&real).bar.edge == Edge::Bottom { Edge::Top } else { Edge::Bottom };
+        }
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
@@ -268,6 +287,7 @@ impl App {
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
+        st.scenes = store::load(&file("scenes.json"));
         st.battery = power::battery();
         st.saver = power::saver();
         st.claude_ready = crate::install::claude_ready();
@@ -284,6 +304,7 @@ impl App {
             clips: jobs::clips(&link),
             loader: Loader::new(&link),
         };
+        let commands = os::commands::start(link.post(Msg::Ended));
         let mut a = App {
             gfx,
             st,
@@ -342,6 +363,10 @@ impl App {
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
+            desk: Default::default(),
+            commands,
+            builds: None,
+            hushed: Default::default(),
             quit: false,
         };
         a.tidy();
@@ -360,6 +385,7 @@ impl App {
         os::privacy::watch(a.link.post(Msg::InUse));
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         os::downloads::watch(a.link.post(Msg::Downloaded));
+        os::startup::watch(a.link.post(Msg::Startup));
         a.refresh_apps();
         a.wallpaper();
         a.power();
@@ -367,6 +393,13 @@ impl App {
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
+        a.after(Tick::Builds, 20_000);
+        if a.st.cfg.general.space {
+            // What is known already.
+            jobs::space(&a.link, false);
+        }
+        // By then whoever has just signed in is at work.
+        a.after(Tick::Space, 10 * 60_000);
         a.arrived();
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
@@ -532,7 +565,9 @@ impl App {
         let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
         let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
         let running = self.st.timer.as_ref().filter(|t| t.paused.is_none()).map(|t| t.left());
-        if let Some(left) = running {
+        if self.st.recording.is_some() {
+            self.after(Tick::Second, 1000);
+        } else if let Some(left) = running {
             let ms = left.subsec_millis() as u64 + 2;
             self.after(Tick::Second, if ms > 990 || left.is_zero() { 1 } else { ms });
         } else if home && playing {
@@ -638,6 +673,8 @@ impl App {
             Tick::Look => {
                 self.look_behind();
                 self.look_around();
+                self.sweep();
+                self.note_places();
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover_again(),
@@ -731,7 +768,14 @@ impl App {
             Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
             Tick::Restyle => self.restyle(),
-            Tick::Display => self.rebuild(),
+            Tick::Display => {
+                self.rebuild();
+                self.screens_changed();
+            }
+            Tick::Places => self.return_places(),
+            Tick::Scene => self.settle_scene(),
+            Tick::Builds => self.ask_builds(),
+            Tick::Space => self.look_at_space(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
                     self.thin_out();
@@ -954,6 +998,7 @@ impl App {
             Msg::Players(players) => {
                 st.players = players;
                 self.dirty |= topic::PLAYERS;
+                self.hush();
             }
             Msg::Track(t) => {
                 let new = t.as_ref().and_then(|t| t.cover.clone());
@@ -1012,6 +1057,7 @@ impl App {
             Msg::InUse(v) => {
                 st.in_use = v;
                 self.dirty |= topic::PRIVACY;
+                self.hush();
             }
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
@@ -1254,6 +1300,26 @@ impl App {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),
             Msg::Picked(p) => self.picked(p),
+            Msg::Folders(v) => {
+                // Explorer forgets the folder of a window before the window is gone.
+                st.folders.retain(|h, _| wins::exists(*h));
+                st.folders.extend(v);
+            }
+            Msg::Ended(e) => self.command_ended(e),
+            Msg::Startup(v) => self.startup(v),
+            Msg::Builds(v) => self.builds(v),
+            Msg::Space(s) => {
+                st.space = s;
+                self.dirty |= topic::STATS;
+            }
+            Msg::Holders(path, all, at) => self.holders(path, all, at),
+            Msg::Redacted(r) => self.redacted(r),
+            Msg::Squeezed(r) => self.squeezed(r),
+            Msg::Recording => {
+                st.recording = Some(Instant::now());
+                self.dirty |= topic::PILL;
+            }
+            Msg::Recorded(r) => self.recorded(r),
         }
     }
 
@@ -1524,7 +1590,9 @@ impl App {
             self.dirty |= topic::APPS;
         }
         st.attention.retain(|h| owner.contains_key(h));
-        (st.wins, st.owner, st.tasks) = (list, owner, tasks);
+        let was = (std::mem::replace(&mut st.wins, list), std::mem::replace(&mut st.owner, owner));
+        st.tasks = tasks;
+        self.windows_changed(was.0, was.1);
         self.activated();
         // The last window of the app that is being looked at is gone, so there is nothing to look at.
         if matches!(self.panel(), Some(What::Windows(id)) if !self.st.owner.values().any(|o| o == id)) {
@@ -1678,6 +1746,10 @@ impl App {
             self.after(Tick::Restyle, 25);
         }
         power_source_changed(before, b)
+    }
+    /// Somebody may be looking: the screen is on.
+    pub fn at_work(&self) -> bool {
+        self.visible
     }
     fn refresh_power(&mut self) {
         let _ = self.to.power.send(power::Pick::Refresh);
@@ -2319,6 +2391,18 @@ impl App {
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
         }
+        if was.general.hush != now.general.hush {
+            self.hush();
+        }
+        if was.general.space != now.general.space {
+            self.later(Tick::Space, 0);
+        }
+        if was.alerts.builds != now.alerts.builds {
+            self.later(Tick::Builds, 0);
+        }
+        if was.alerts.commands != now.alerts.commands {
+            self.after(Tick::Windows, 0);
+        }
         if was.ai != now.ai {
             self.after(Tick::Limits, 0);
         }
@@ -2376,6 +2460,8 @@ impl App {
     fn leave(&mut self) {
         self.screen_time();
         self.save();
+        crate::record::finish();
+        self.end_hush();
         audio::stop_listening();
         keys::stop();
         tray::stop();

@@ -276,9 +276,10 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
     let mut more = vec![(g::COPY, tr("Only copy"), Act::StashCopy(i.id))];
     match &i.kind {
         StashKind::Image(p) => {
-            more.extend([(g::TEXT, tr("Copy the text"), Act::ReadText(p.clone())), (g::EDIT, tr("Draw on it"), Act::Edit(p.clone())), (g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()))])
+            more.extend([(g::TEXT, tr("Copy the text"), Act::ReadText(p.clone())), (g::EDIT, tr("Draw on it"), Act::Edit(p.clone())), (g::MORE, tr("More"), Act::Open(What::Menu(Menu::Stash(i.id))))])
         }
         StashKind::Files(f) => more.extend(f.first().map(|f| (g::FOLDER, tr("Show in folder"), Act::Reveal(f.clone())))),
+        StashKind::Text(_) if i.link().is_none() => more.push((g::TEXT, tr("Paste as…"), Act::Open(What::Menu(Menu::PasteAs(i.id))))),
         StashKind::Text(_) => more.extend(i.link().map(|l| (g::GLOBE, tr("Open link"), Act::Url(l.into())))),
         StashKind::Code { .. } => {}
     }
@@ -423,11 +424,12 @@ pub fn shot(ui: &mut Ui) {
         (g::FOLDER, tr("Show in folder"), Act::Reveal(p.into())),
         (g::EDIT, tr("Draw on it"), Act::Edit(p.into())),
         (g::TEXT, tr("Copy the text"), Act::ReadText(p.into())),
+        (g::SHRINK, tr("Make it smaller…"), Act::Open(What::Menu(Menu::Squeeze(p.into())))),
+        (g::LAYOUT, tr("Keep in front of all windows"), Act::PinUp(p.into())),
+        (g::HIDE, tr("Cover what is private"), Act::Redact(p.into())),
     ] {
-        ui.icon_button(foot.cut_right(36.0).center(34.0, 34.0), glyph, label, act);
+        ui.icon_button(foot.cut_right(36.0).center(34.0, 34.0), glyph, label, act).tip = Some(label.into());
     }
     foot.cut_left(8.0);
-    foot.cut_right(4.0);
-    ui.text(tr("Drag it anywhere"), rect(foot.x, foot.y + 3.0, foot.w, 19.0), 13.0, 600, c.text);
-    ui.text(&about(i), rect(foot.x, foot.y + 21.0, foot.w, 16.0), 11.5, 400, c.dim);
+    ui.text(&about(i), foot, 12.0, 400, c.dim);
 }

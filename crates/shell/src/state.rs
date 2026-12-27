@@ -6,6 +6,7 @@ use smooth_core::config::{Agents, AppsOn, Config, Island};
 use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
+use smooth_core::forms::Form;
 use smooth_core::ics::Event;
 use smooth_core::release::{Release, Version};
 use smooth_core::stash::{Sort, Stash};
@@ -73,6 +74,12 @@ pub enum Menu {
     /// The same, for the translation of the screen.
     TranslateTo,
     Stash(u64),
+    /// The shapes a text can be pasted in.
+    PasteAs(u64),
+    /// How small a picture is to become.
+    Squeeze(String),
+    /// Who has this file or folder in use.
+    Holders(String),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
 }
@@ -189,6 +196,7 @@ pub enum Act {
     Tab(Tab),
     /// Copy it and put it where the user was writing.
     Paste(u64),
+    PasteAs(u64, Form),
     StashCopy(u64),
     StashPin(u64),
     StashDelete(u64),
@@ -198,6 +206,21 @@ pub enum Act {
     Edit(String),
     /// Copy the text in a picture.
     ReadText(String),
+    /// A copy without what is private in it.
+    Redact(String),
+    /// In front of all windows.
+    PinUp(String),
+    /// A copy with at most this many bytes.
+    Squeeze(String, usize),
+    /// Film a part of the screen, as a GIF or not, or stop that.
+    Record(bool),
+    /// Something that was closed.
+    Reopen(usize),
+    SaveScene(String),
+    Scene(String),
+    DeleteScene(String),
+    /// Find out who has this file or folder in use.
+    Holders(String),
     /// The screen in another language.
     Translate,
     /// Whether Claude Code tells what its sessions do.
@@ -356,6 +379,8 @@ pub struct Shot {
 /// What the pill is showing while closed; the first that applies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
+    /// The screen is being filmed.
+    Recording,
     /// Agents that wait or work, when there is nothing else to tell.
     Agents,
     Volume,
@@ -445,6 +470,17 @@ pub struct State {
     /// What money is worth, once somebody has asked, and whether somebody is asking.
     pub rates: Option<smooth_core::convert::Rates>,
     pub rates_wanted: std::cell::Cell<bool>,
+
+    /// Since when the screen is being filmed.
+    pub recording: Option<Instant>,
+    /// What was closed, the last first.
+    pub closed: Vec<crate::desk::Closed>,
+    /// Window of Explorer → its folder.
+    pub folders: HashMap<isize, String>,
+    pub scenes: Vec<smooth_core::scenes::Scene>,
+    /// Where the space on the disk went.
+    pub space: Option<smooth_core::space::Story>,
+    pub holders: Vec<os::holders::Holder>,
 
     // The interface itself.
     pub tab: Tab,
@@ -539,6 +575,12 @@ impl State {
             timer: None,
             rates: None,
             rates_wanted: Default::default(),
+            recording: None,
+            closed: vec![],
+            folders: Default::default(),
+            scenes: vec![],
+            space: None,
+            holders: vec![],
             tab: Tab::Stash,
             day: Date::of(now),
             month: false,
@@ -654,6 +696,8 @@ impl State {
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
+        } else if self.recording.is_some() {
+            Pill::Recording
         } else if shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot

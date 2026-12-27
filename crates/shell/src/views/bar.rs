@@ -93,7 +93,15 @@ pub fn draw(ui: &mut Ui, i: Island) {
 /// The downloaded file the pill tells about, in the list of what was copied.
 fn offered(st: &State) -> Option<u64> {
     let To::File(p) = &st.toast.as_ref()?.to else { return None };
-    st.stash.items.iter().find(|i| matches!(&i.kind, StashKind::Files(f) if f[..] == [p.clone()])).map(|i| i.id)
+    st.stash
+        .items
+        .iter()
+        .find(|i| match &i.kind {
+            StashKind::Files(f) => f[..] == [p.clone()],
+            StashKind::Image(f) => f == p,
+            _ => false,
+        })
+        .map(|i| i.id)
 }
 
 /// What an island says, in words.
@@ -143,6 +151,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                 [a] => (format!("{}: {}", a.title, doing(a.phase)), Act::Agent(a.id.clone())),
                 ref l => (tr("Agents").into(), l.first().and_then(|a| st.agent_app(&a.id)).map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
             },
+            Pill::Recording => (tr("Stop recording").into(), Act::Record(false)),
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Next(_, title, Some(l)) => (format!("{}: {title}", tr("Join")), Act::Url(l)),
@@ -655,6 +664,18 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(14.0);
             f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
             f.gap(16.0);
+        }
+        Pill::Recording => {
+            f.gap(18.0);
+            f.add(12.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 5.0, c.bad));
+            f.gap(9.0);
+            let secs = st.recording.map_or(0, |t| t.elapsed().as_secs() as i64);
+            f.sized(&countdown(secs), "00:00", 15.0, 600, c.text);
+            f.gap(12.0);
+            f.icon(g::STOP, 13.0, c.dim);
+            f.gap(7.0);
+            f.text(tr("Stop"), 12.5, 400, c.dim);
+            f.gap(20.0);
         }
         Pill::Timer => {
             let Some(t) = &st.timer else { return };

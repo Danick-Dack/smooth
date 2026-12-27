@@ -105,6 +105,34 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.results = crate::search::results(st, "no");
             What::Start
         }
+        "scene" => {
+            // The word is the one of the language it is drawn in.
+            let q = format!("{} Notes", tr("Scene"));
+            let seats = |n: usize| {
+                (0..n).map(|_| smooth_core::scenes::Seat { app: "Notes".into(), folder: None, place: smooth_core::scenes::Place { x: 0, y: 0, w: 800, h: 600, maximized: false } }).collect()
+            };
+            st.scenes = vec![smooth_core::scenes::Scene { name: "Notes and music".into(), seats: seats(3) }];
+            st.results = crate::search::results(st, &q);
+            st.drafts.insert(Field::Search, TextBox::new(&q));
+            st.field = Some(Field::Search);
+            What::Start
+        }
+        "menu-paste" => What::Menu(Menu::PasteAs(1)),
+        "menu-squeeze" => What::Menu(Menu::Squeeze(r"C:\Windows\Web\Screen\img100.jpg".into())),
+        "menu-picture" => {
+            copy(st);
+            st.selected = st.newest();
+            What::Menu(Menu::Stash(st.stash.items.iter().find(|i| matches!(i.kind, StashKind::Image(_)))?.id))
+        }
+        "menu-holders" => {
+            let holder = |pid, name: &str| os::holders::Holder { pid, name: name.into() };
+            st.holders = vec![holder(st.wins.first()?.pid, "Notes"), holder(4242, "node")];
+            What::Menu(Menu::Holders(r"C:\Projects\site".into()))
+        }
+        "menu-bar" => {
+            st.closed = vec![crate::desk::Closed { app: "Notes".into(), folder: None, name: "Notes".into() }];
+            What::Menu(Menu::Bar)
+        }
         "code" => What::Code,
         "update" | "updating" | "updated" | "stuck" => {
             st.update = new_version(name != "updated");
@@ -264,6 +292,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     }
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
+                    "recording" => st.recording = Some(Instant::now() - Duration::from_secs(83)),
+                    "command" => {
+                        let note = os::notify::Note { title: "cargo".into(), body: format!("{} · 4 min", tr("Finished")), ..st.notes[0].clone() };
+                        st.toast = Some(Toast { note, until: soon, to: To::Sender })
+                    }
                     "code" => {}
                     "volume" => st.volume_until = Some(soon),
                     "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
@@ -537,6 +570,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
     let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, language: "en", accent: None });
+    st.space = Some(smooth_core::space::Story { days: 7, free: -(18 << 30), most: Some((r"C:\Users\me\Downloads".into(), 11 << 30)) });
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.user = "Ada Nowak".into();

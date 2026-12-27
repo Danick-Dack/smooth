@@ -43,11 +43,23 @@ before a video call (Zoom, Meet, Teams and others) there is a button to join it.
 
 **What you copied** opens with <kbd>Win</kbd>+<kbd>V</kbd>: texts, links, colours, files, and pictures you can actually see.
 Type to search, arrows to choose, and <kbd>Enter</kbd> puts it right where you were typing. Next to a link
-is its QR code, for the camera of your phone. What you use often can be kept for good.
+is its QR code, for the camera of your phone. What you use often can be kept for good. *Paste as…* gives a text without formatting, in
+capitals, in one line or as a list.
 
 **A screenshot** flies into the pill and waits there for a few seconds. Drag it straight into a chat or a folder, or point at it for a
 closer look and draw on it. If you do nothing, it goes away by itself, and is in the list if you need it later.
 Take one of a QR code, and the pill shows what the code says. A link opens with a click, never by itself.
+Its buttons copy the text in it, cover mail addresses, phone numbers, cards and keys, make it small enough to send, or keep it in front of all
+windows.
+
+**Recording.** Type `record` in Start and drag over a part of the screen for an MP4 or a GIF, without sound. A click on the pill ends it.
+Films are in *Videos\Smooth*.
+
+**Windows.** Type `scene Study` in Start to save which windows are open and where, and later its name to have them back. What was closed last
+can be opened again from Start or the menu of the bar. When a screen is connected again, its windows return to it.
+
+**It tells you** when a long command in a terminal is done, when a program puts itself into autostart, which program keeps a file from being
+deleted, and which folders have grown when the disk gets full. Music goes down while you talk.
 
 **A download** waits in the pill once it is complete: click to open it, drag it into a chat, or show it in its folder. This works for browsers that
 save to the *Downloads* folder of Windows.
@@ -175,6 +187,7 @@ else talks to the network only once you switch it on:
 | Weather | what you type to find your town, then its coordinates, to [Open-Meteo](https://open-meteo.com) |
 | Money in search | nothing about you: the list of rates from [open.er-api.com](https://www.exchangerate-api.com), at most twice a day and only when you convert money |
 | GitHub activity | your public contributions page, once you enter a user name |
+| Builds on GitHub | asks for your pull requests and repositories every five minutes through the program `gh`, with its sign-in, once you switch it on |
 | Calendars | the `.ics` addresses you add |
 | AI plan limits | the `https://` addresses you add, if any. Claude Code, if it is installed, is asked for its `/usage` and talks to Anthropic itself |
 | Words of a song | artist and title, to [LRCLIB](https://lrclib.net), once you switch it on |
@@ -205,6 +218,8 @@ may be left out. For several accounts, give a list of these, or `{"accounts": [.
 ## Known limits
 
 - Virtual desktops and Win+Tab stay with Windows.
+- *What is using it?* does not see programs that run as administrator, and in a large folder looks at the first 3000 files.
+- Autostart entries of the Store and scheduled tasks are not noticed.
 - Night light and casting have no public interface, so those tiles open the page Windows has for them.
 - While a program that runs as administrator is in front, Windows keeps its keys from normal programs, so the Windows key and
   Alt+Tab behave as usual there.

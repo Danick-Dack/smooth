@@ -47,6 +47,8 @@ pub enum Cmd {
     SessionMute(String, bool),
     /// Keep the per-app list fresh; only while someone is looking at it.
     Watch(bool),
+    /// Who listens to the microphone, and the ids of the music players that go down when they have something to say.
+    Hush(Vec<String>, Vec<String>),
 }
 
 #[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
@@ -220,6 +222,88 @@ impl Ears {
     }
 }
 
+/// Does this program play for that player? A player goes by its app id.
+fn plays(exe: &str, player: &str) -> bool {
+    let stem = crate::util::file_stem(exe).to_lowercase();
+    stem.len() > 2 && player.to_lowercase().contains(&stem)
+}
+/// What is left of the music while somebody talks.
+const HUSH: f32 = 0.3;
+/// Players that were turned down: program, how loud it was, how loud it is now. Windows remembers the volume of each
+/// program, so this is on the disk too, or a crash would leave them quiet for good.
+#[derive(Default)]
+struct Hushed {
+    all: Vec<(String, f32, f32)>,
+    /// Our event subscriptions, while there is something to wait for.
+    held: Option<(IAudioSessionManager2, Vec<Control>)>,
+}
+/// It is there while something still has to be turned up again.
+pub fn hushed_file() -> std::path::PathBuf {
+    crate::util::data_dir().join("hushed.json")
+}
+impl Hushed {
+    fn load() -> Hushed {
+        Hushed { all: smooth_core::store::load(&hushed_file()), held: None }
+    }
+    fn turn(&mut self, d: &IMMDevice, talkers: &[String], players: &[String], on: &(IAudioSessionNotification, IAudioSessionEvents)) {
+        unsafe {
+            if let Some((m, list)) = self.held.take() {
+                let _ = m.UnregisterSessionNotification(&on.0);
+                list.iter().for_each(|c| drop(c.0.UnregisterAudioSessionNotification(&on.1)));
+            }
+            if talkers.is_empty() && self.all.is_empty() {
+                return;
+            }
+            let list = controls(d).unwrap_or_default();
+            if let Ok(m) = d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) {
+                let _ = m.RegisterSessionNotification(&on.0);
+                // Windows only reports new sessions once the old ones were counted.
+                let _ = m.GetSessionEnumerator().and_then(|l| l.GetCount());
+                list.iter().for_each(|c| drop(c.0.RegisterAudioSessionNotification(&on.1)));
+                self.held = Some((m, vec![]));
+            }
+            let was = self.all.clone();
+            let listens = |exe: &str| talkers.iter().any(|t| t.eq_ignore_ascii_case(exe));
+            let playing = |c: &Control| c.0.GetState().is_ok_and(|s| s == AudioSessionStateActive);
+            // An assistant that only listens is no conversation.
+            if list.iter().any(|c| listens(&c.2) && playing(c)) {
+                for c in list.iter().filter(|c| playing(c) && !listens(&c.2) && players.iter().any(|p| plays(&c.2, p))) {
+                    let loud = c.1.GetMasterVolume().unwrap_or(0.0);
+                    if loud > 0.05 && !self.all.iter().any(|h| h.0 == c.2) {
+                        self.all.push((c.2.clone(), loud, loud * HUSH));
+                    }
+                }
+                // On the disk before it is done.
+                self.keep(&was);
+                for h in self.all.iter().filter(|h| !was.contains(h)) {
+                    list.iter().filter(|c| c.2 == h.0).for_each(|c| drop(c.1.SetMasterVolume(h.2, std::ptr::null())));
+                }
+            } else {
+                // One that has ended in the meantime gets its turn when it plays again.
+                self.all.retain(|h| {
+                    let its: Vec<_> = list.iter().filter(|c| c.2 == h.0).collect();
+                    // Whoever has set it in the meantime knows better.
+                    for c in its.iter().filter(|c| c.1.GetMasterVolume().is_ok_and(|v| (v - h.2).abs() < 0.02)) {
+                        let _ = c.1.SetMasterVolume(h.1, std::ptr::null());
+                    }
+                    its.is_empty()
+                });
+                self.keep(&was);
+            }
+            if let Some(h) = &mut self.held {
+                h.1 = list;
+            }
+        }
+    }
+    fn keep(&self, was: &[(String, f32, f32)]) {
+        if self.all.is_empty() && !was.is_empty() {
+            let _ = std::fs::remove_file(hushed_file());
+        } else if self.all != was {
+            let _ = smooth_core::store::save(&hushed_file(), &self.all);
+        }
+    }
+}
+
 /// Runs until the sender is dropped.
 pub fn start(post: Post<Sound>) -> Sender<Cmd> {
     let (tx, rx) = channel();
@@ -236,6 +320,9 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         let mut open: Option<(IMMDevice, IAudioEndpointVolume, String)> = None;
         let mut last = Sound::default();
         let mut watch = false;
+        let (mut talkers, mut players) = (vec![], vec![]);
+        let mut hushed = Hushed::load();
+        let on_session: (IAudioSessionNotification, IAudioSessionEvents) = (refresh().into(), refresh().into());
         let mut next = Cmd::Refresh;
         // Taken from the queue, but not yet its turn.
         let mut kept = None;
@@ -293,7 +380,11 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     }
                 }
                 Cmd::Watch(w) => watch = *w,
+                Cmd::Hush(t, p) => (talkers, players) = (t.clone(), p.clone()),
                 _ => {}
+            }
+            if let Some((d, ..)) = &open {
+                hushed.turn(d, &talkers, &players, &on_session);
             }
             let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), ..Default::default() };
             if let Some((d, v, _)) = &open {

@@ -3,6 +3,7 @@ mod acts;
 mod app;
 mod claude;
 mod clips;
+mod desk;
 mod drop;
 mod guard;
 mod icons;
@@ -12,12 +13,15 @@ mod jobs;
 mod layout;
 mod overlay;
 mod pick;
+mod pinned;
+mod record;
 mod render;
 mod search;
 mod sheet;
 mod state;
 mod surface;
 mod take;
+mod tell;
 mod translate;
 mod ui;
 mod uia;
@@ -91,7 +95,8 @@ fn main() {
 
 fn run(trial: bool) {
     let since = Instant::now();
-    while !guard::alone() {
+    // The window can be seen from where the mutex cannot.
+    while win::there() || !guard::alone(trial) {
         // The other copy may be about to end. Then this one takes its place.
         match win::call(win::Call::Show) {
             Some(pid) if !guard::ended(pid, Duration::from_millis(1500)) => return,

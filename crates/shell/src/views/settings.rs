@@ -213,6 +213,9 @@ fn rows(l: &mut List, p: Page) {
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
+            l.toggle(tr("Windows remember their screens"), tr("When a screen is connected again, they return to their places"), cfg.general.places, |c| c.general.places ^= true);
+            l.toggle(tr("Quieter music in calls"), tr("While a program with the microphone plays sound too"), cfg.general.hush, |c| c.general.hush ^= true);
+            l.toggle(tr("Watch the space on the disk"), tr("Looks at most once a day which folders grow; the disk panel tells"), cfg.general.space, |c| c.general.space ^= true);
         }
         Page::Look => {
             l.section(tr("Glass"));
@@ -326,6 +329,9 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
             l.toggle(tr("Downloads"), tr("A file waits in the pill once it is complete, to be opened or dragged away"), cfg.alerts.downloads, |c| c.alerts.downloads ^= true);
             l.toggle(tr("Events"), tr("The pill says when something in your calendars begins"), cfg.alerts.events, |c| c.alerts.events ^= true);
+            l.toggle(tr("Long commands"), tr("The pill says when a command in a terminal is done after half a minute or more"), cfg.alerts.commands, |c| c.alerts.commands ^= true);
+            l.toggle(tr("New in autostart"), tr("When a program starts with Windows from now on"), cfg.alerts.startup, |c| c.alerts.startup ^= true);
+            l.toggle(tr("Builds on GitHub"), tr("Failed checks and merged pull requests. Needs the program gh, signed in"), cfg.alerts.builds, |c| c.alerts.builds ^= true);
             l.section(tr("Agents"));
             l.switch("Claude Code", tr("The pill shows what it does. Adds hooks to its settings"), st.claude_hooks, Act::ClaudeHooks(!st.claude_hooks));
             l.pick(

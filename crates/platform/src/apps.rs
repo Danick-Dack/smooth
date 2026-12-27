@@ -13,7 +13,9 @@ use windows::Win32::Storage::FileSystem::{FindCloseChangeNotification, FindFirst
 use windows::Win32::Storage::Packaging::Appx::{GetStagedPackageOrigin, PackageOrigin, PackageOrigin_Inbox};
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
-use windows::Win32::System::Registry::{RegCloseKey, RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_NOTIFY, KEY_READ, REG_NOTIFY_CHANGE_NAME};
+use windows::Win32::System::Registry::{
+    RegCloseKey, RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_NOTIFY, KEY_READ, REG_NOTIFY_CHANGE_NAME, REG_NOTIFY_FILTER,
+};
 use windows::Win32::System::Threading::{CreateEventW, WaitForMultipleObjects, INFINITE};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
@@ -458,16 +460,16 @@ pub fn write_link(at: &Path, exe: &str, args: &str, about: &str) -> Result<()> {
     }
 }
 
-enum Source {
+pub(crate) enum Source {
     Dir(HANDLE),
-    Reg(HKEY, HANDLE),
+    Reg(HKEY, HANDLE, REG_NOTIFY_FILTER),
 }
 impl Source {
-    fn dir(path: &Path, subtree: bool) -> Option<Source> {
+    pub(crate) fn dir(path: &Path, subtree: bool) -> Option<Source> {
         let h = unsafe { FindFirstChangeNotificationW(&HSTRING::from(path.as_os_str()), subtree, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME) }.ok()?;
         (!h.is_invalid()).then_some(Source::Dir(h))
     }
-    fn reg(root: HKEY, path: &str) -> Option<Source> {
+    pub(crate) fn reg(root: HKEY, path: &str, what: REG_NOTIFY_FILTER) -> Option<Source> {
         unsafe {
             let mut key = HKEY::default();
             RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_NOTIFY | KEY_READ, &mut key).ok().ok()?;
@@ -475,20 +477,20 @@ impl Source {
                 let _ = RegCloseKey(key);
                 return None;
             };
-            let s = Source::Reg(key, event);
+            let s = Source::Reg(key, event, what);
             s.arm().then_some(s)
         }
     }
     fn handle(&self) -> HANDLE {
         match *self {
-            Source::Dir(h) | Source::Reg(_, h) => h,
+            Source::Dir(h) | Source::Reg(_, h, _) => h,
         }
     }
     fn arm(&self) -> bool {
         unsafe {
             match *self {
                 Source::Dir(h) => FindNextChangeNotification(h).is_ok(),
-                Source::Reg(key, event) => RegNotifyChangeKeyValue(key, false, REG_NOTIFY_CHANGE_NAME, Some(event), true).is_ok(),
+                Source::Reg(key, event, what) => RegNotifyChangeKeyValue(key, false, what, Some(event), true).is_ok(),
             }
         }
     }
@@ -500,7 +502,7 @@ impl Drop for Source {
                 Source::Dir(h) => {
                     let _ = FindCloseChangeNotification(h);
                 }
-                Source::Reg(key, event) => {
+                Source::Reg(key, event, _) => {
                     // Cancel any pending notification on the key before closing its event handle.
                     let _ = RegCloseKey(key);
                     let _ = CloseHandle(event);
@@ -517,7 +519,7 @@ fn steam_dirs() -> Vec<PathBuf> {
     steam_libs().into_iter().map(|l| l.join("steamapps")).filter(|d| d.is_dir()).take(8).collect()
 }
 
-fn wait_loop(mut sources: Vec<Source>, stop: Option<HANDLE>, post: Post<()>) {
+pub(crate) fn wait_loop(mut sources: Vec<Source>, stop: Option<HANDLE>, post: Post<()>) {
     while !sources.is_empty() {
         let mut handles: Vec<HANDLE> = sources.iter().map(Source::handle).collect();
         if let Some(s) = stop {
@@ -549,7 +551,7 @@ pub fn watch(post: Post<()>) {
         }
         const PACKAGES: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
         for (root, path) in [(HKEY_CURRENT_USER, PACKAGES)].into_iter().chain(LISTS) {
-            sources.extend(Source::reg(root, path));
+            sources.extend(Source::reg(root, path, REG_NOTIFY_CHANGE_NAME));
         }
         wait_loop(sources, None, post);
     });

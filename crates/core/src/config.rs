@@ -177,6 +177,12 @@ pub struct General {
     pub welcomed: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
+    /// Windows return to their places when a screen is back.
+    pub places: bool,
+    /// Turn the music down while somebody talks.
+    pub hush: bool,
+    /// Look once a day where the space on the disk goes.
+    pub space: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -289,6 +295,12 @@ pub struct Alerts {
     pub downloads: bool,
     /// Say when something in a calendar begins. Reminders of one's own always come.
     pub events: bool,
+    /// Say when a command in a terminal is done that took a while.
+    pub commands: bool,
+    /// Say when a program starts with Windows from now on.
+    pub startup: bool,
+    /// Say when checks fail on GitHub, or a pull request is merged. Asks `gh`.
+    pub builds: bool,
     pub muted: Vec<String>,
 }
 
@@ -344,6 +356,9 @@ impl Default for General {
             week_starts_monday: true,
             welcomed: false,
             updates: true,
+            places: true,
+            hush: true,
+            space: true,
         }
     }
 }
@@ -405,7 +420,20 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, downloads: true, events: true, muted: vec![] }
+        Self {
+            do_not_disturb: false,
+            in_pill: true,
+            codes: true,
+            seconds: 6,
+            agents: Agents::Off,
+            shots: true,
+            downloads: true,
+            events: true,
+            commands: true,
+            startup: true,
+            builds: false,
+            muted: vec![],
+        }
     }
 }
 impl Default for Games {

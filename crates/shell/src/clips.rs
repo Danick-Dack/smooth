@@ -13,6 +13,7 @@ use crate::win;
 use smooth_compose::Bitmap;
 use smooth_core::config::Island;
 use smooth_core::edit::TextBox;
+use smooth_core::forms::Form;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::stash::{is_shot, Picture, Sort, StashKind};
@@ -119,6 +120,45 @@ impl App {
             t.to = To::File(d.path);
         }
     }
+    /// Tell about a new file of ours, which can be opened, or dragged out of the pill.
+    fn say_file(&mut self, title: &str, body: &str, path: String) {
+        self.say(title, body);
+        if let Some(t) = &mut self.st.toast {
+            t.to = To::File(path);
+        }
+    }
+    /// The picture without what is private in it is here. It takes the place of the other one on the clipboard.
+    pub fn redacted(&mut self, r: Result<Copied, String>) {
+        let c = match r {
+            Ok(c) => c,
+            Err(e) => return self.say(&e, tr("Look at the picture before you send it")),
+        };
+        self.drop_shot();
+        let StashKind::Image(path) = c.kind.clone() else { return };
+        self.put(&c.kind);
+        self.keep_as(c.kind, c.picture);
+        self.say_file(tr("Private details are covered"), tr("Copied. Look at it before you send it"), path);
+    }
+    pub fn squeezed(&mut self, r: Option<(String, u64, u64)>) {
+        let Some((path, was, now)) = r else { return self.say(tr("That did not work"), "") };
+        self.drop_shot();
+        let k = StashKind::Files(vec![path.clone()]);
+        self.put(&k);
+        self.keep(k);
+        self.say_file(&format!("{} → {}", crate::ui::bytes(was), crate::ui::bytes(now)), tr("Copied. Drag it anywhere"), path);
+    }
+    pub fn recorded(&mut self, r: Result<String, String>) {
+        self.st.recording = None;
+        self.dirty |= topic::PILL;
+        match r {
+            Ok(path) => {
+                self.keep(StashKind::Files(vec![path.clone()]));
+                let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+                self.say_file(tr("Recording saved"), &crate::ui::bytes(size), path);
+            }
+            Err(e) => self.say(tr("That did not work"), &e),
+        }
+    }
     pub fn keep(&mut self, k: StashKind) {
         self.keep_as(k, None);
     }
@@ -131,7 +171,7 @@ impl App {
         let ours = file("stash");
         for p in gone {
             let path = std::path::Path::new(&p);
-            if path.starts_with(&ours) {
+            if path.starts_with(&ours) && !self.st.stash.uses(&p) {
                 let mut icons = self.st.icons.borrow_mut();
                 icons.remove(&format!("preview:{p}"));
                 icons.remove(&format!("{BIG}{p}"));
@@ -274,25 +314,34 @@ impl App {
         }
     }
     pub fn copy_item(&mut self, id: u64) {
-        let Some(k) = self.st.stash.get(id).map(|i| i.kind.clone()) else { return };
+        if let Some(k) = self.st.stash.get(id).map(|i| i.kind.clone()) {
+            self.hand_over(k.clone(), k);
+        }
+    }
+    /// Put it on the clipboard, for the user to paste.
+    fn hand_over(&mut self, kept: StashKind, k: StashKind) {
         if self.put(&k) {
-            self.keep(k);
+            self.keep(kept);
             self.close(true);
             self.say(tr("Copied"), "");
         }
     }
-    /// Copy it, go back to the window the user was in, and press Ctrl+V there.
-    pub fn paste(&mut self, id: u64) {
-        let Some(k) = self.st.stash.get(id).map(|i| i.kind.clone()) else { return };
+    /// Copy it, go back to the window the user was in, and press Ctrl+V there. In the list it stays as it was.
+    pub fn paste(&mut self, id: u64, form: Option<Form>) {
+        let Some(kept) = self.st.stash.get(id).map(|i| i.kind.clone()) else { return };
+        let k = match (&kept, form) {
+            (StashKind::Text(t), Some(f)) => StashKind::Text(f.of(t)),
+            _ => kept.clone(),
+        };
         let to = self.before();
         // Windows does not pass keys on to a program that may do more than we may.
         let blocked = to == 0 || !wins::exists(to) || wins::is_shell(wins::pid(util::hwnd(to))) || wins::elevated(wins::pid(util::hwnd(to))) && !wins::elevated(std::process::id());
         if blocked || self.run.hands_off {
-            return self.copy_item(id);
+            return self.hand_over(kept, k);
         }
         // Moving up is for when nobody is looking any more.
         self.close(false);
-        self.keep(k.clone());
+        self.keep(kept);
         self.pasting = Some(Pasting { what: Some(k), to, since: Instant::now(), there: None });
         self.later(Tick::Paste, 0);
     }

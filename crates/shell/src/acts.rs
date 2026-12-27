@@ -131,6 +131,9 @@ impl App {
             Act::ShowDesktop => self.show_desktop(),
             Act::CloseWindow(h) => {
                 wins::close(h);
+                if let Some(app) = self.st.owner.get(&h).cloned() {
+                    self.went(h, app);
+                }
                 self.st.wins.retain(|x| x.hwnd != h);
                 self.st.switch.retain(|x| *x != h);
                 self.switch_all.retain(|x| *x != h);
@@ -187,11 +190,38 @@ impl App {
                 self.st.tab = t;
                 self.dirty |= topic::VIEW;
             }
-            Act::Paste(id) => self.paste(id),
+            Act::Paste(id) => self.paste(id, None),
+            Act::PasteAs(id, f) => self.paste(id, Some(f)),
             Act::StashCopy(id) => self.copy_item(id),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
             Act::ReadText(p) => self.read_text(p),
+            Act::Redact(p) => {
+                self.close(false);
+                jobs::redact(&self.link, p);
+            }
+            Act::PinUp(p) => {
+                if let Some(m) = self.whole_screen() {
+                    self.close(false);
+                    self.drop_shot();
+                    crate::pinned::start(p, m);
+                }
+            }
+            Act::Squeeze(p, most) => {
+                self.close(false);
+                jobs::squeeze(&self.link, p, most);
+            }
+            Act::Record(gif) => {
+                if let Some(m) = self.whole_screen() {
+                    self.close(false);
+                    crate::record::start(&self.link, m, gif);
+                }
+            }
+            Act::Reopen(n) => self.reopen(n),
+            Act::SaveScene(name) => self.save_scene(name),
+            Act::Scene(name) => self.play_scene(&name),
+            Act::DeleteScene(name) => self.delete_scene(&name),
+            Act::Holders(p) => jobs::holders(&self.link, p, at),
             Act::Translate => self.translate(),
             Act::ClaudeHooks(on) => {
                 match crate::install::claude_hook(on) {
@@ -548,23 +578,26 @@ impl App {
             tray::click(&t, c, x, y, RECT { left, top, right, bottom });
         }
     }
+    /// The screen the user is at: x, y, width, height.
+    fn whole_screen(&self) -> Option<(i32, i32, i32, i32)> {
+        let here = self.here();
+        util::monitors().into_iter().find(|m| m.id == here).map(|m| (m.x, m.y, m.w, m.h))
+    }
     /// Show this picture large, so that text can be taken from it.
     fn read_text(&mut self, path: String) {
-        let here = self.here();
-        let Some(m) = util::monitors().into_iter().find(|m| m.id == here) else { return };
+        let Some(m) = self.whole_screen() else { return };
         self.close(false);
-        crate::sheet::start(&self.link, path, (m.x, m.y, m.w, m.h));
+        crate::sheet::start(&self.link, path, m);
     }
     /// Read the screen the user is at, and show it in their language.
     pub fn translate(&mut self) {
-        let here = self.here();
-        let Some(m) = util::monitors().into_iter().find(|m| m.id == here) else { return };
+        let Some(m) = self.whole_screen() else { return };
         let to = match self.st.cfg.feeds.translate_to.as_str() {
             smooth_core::i18n::AUTO => smooth_core::i18n::language_code().to_string(),
             t => t.to_string(),
         };
         self.close(false);
-        crate::translate::start(&self.link, (m.x, m.y, m.w, m.h), to);
+        crate::translate::start(&self.link, m, to);
     }
     pub fn copy(&self, t: &str) -> bool {
         // Automatic checks leave the user's clipboard alone.

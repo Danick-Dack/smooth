@@ -3,6 +3,7 @@ use crate::image::{self, Pixels};
 use crate::util::{file_stem, hwnd, id, process_path, reg_keys, reg_text, text};
 use crate::Post;
 use smooth_core::layout::land;
+use smooth_core::scenes::Place;
 use smooth_core::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -351,6 +352,62 @@ pub fn move_to(h: isize, l: &Landing) -> bool {
         }
         true
     }
+}
+/// Where a window is, to put it back there later. One that is minimised is nowhere.
+pub fn place(h: isize) -> Option<Place> {
+    unsafe {
+        let w = hwnd(h);
+        if IsIconic(w).as_bool() {
+            return None;
+        }
+        let maximized = IsZoomed(w).as_bool();
+        let mut r = RECT::default();
+        GetWindowRect(w, &mut r).ok()?;
+        if maximized {
+            let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+            GetWindowPlacement(w, &mut p).ok()?;
+            // Whoever moved it while it was maximised has left its other place on the old screen.
+            if MonitorFromRect(&p.rcNormalPosition, MONITOR_DEFAULTTONULL) == MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST) {
+                r = p.rcNormalPosition;
+            }
+        }
+        Some(Place { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top, maximized })
+    }
+}
+pub fn put(h: isize, p: &Place) -> bool {
+    let place = rect(p.x as f32, p.y as f32, p.w as f32, p.h as f32);
+    move_to(h, &Landing { monitor: 0, seen: place, place, maximized: p.maximized })
+}
+/// In front of the others, without the keyboard.
+pub fn raise(h: isize) {
+    for after in [HWND_TOPMOST, HWND_NOTOPMOST] {
+        let _ = unsafe { SetWindowPos(hwnd(h), Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };
+    }
+}
+/// What the windows of Explorer show. With several tabs it is the one whose name the window has.
+pub fn folders() -> Vec<(isize, String)> {
+    use windows::Win32::System::Com::*;
+    use windows::Win32::System::Variant::VARIANT;
+    let mut out: Vec<(isize, String)> = vec![];
+    unsafe {
+        let Ok(all) = CoCreateInstance::<_, IShellWindows>(&ShellWindows, None, CLSCTX_ALL) else { return out };
+        for i in 0..all.Count().unwrap_or(0) {
+            let Some(b) = all.Item(&VARIANT::from(i)).ok().and_then(|d| d.cast::<IWebBrowser2>().ok()) else { continue };
+            let (Ok(h), Ok(url)) = (b.HWND(), b.LocationURL()) else { continue };
+            let (mut p, mut n) = ([0u16; 1024], 1024);
+            if !url.to_string().starts_with("file:") || PathCreateFromUrlW(&HSTRING::from(url.to_string()), PWSTR(p.as_mut_ptr()), &mut n, 0).is_err() {
+                continue;
+            }
+            let (h, path) = (h.0, text(&p));
+            let shown = b.LocationName().is_ok_and(|n| !n.is_empty() && title(h).starts_with(&n.to_string()));
+            match out.iter_mut().find(|o| o.0 == h) {
+                Some(o) if shown => o.1 = path,
+                Some(_) => {}
+                None => out.push((h, path)),
+            }
+        }
+    }
+    out
 }
 fn id_of(m: HMONITOR) -> isize {
     m.0 as isize

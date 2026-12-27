@@ -3,7 +3,7 @@ use crate::state::*;
 use crate::ui::g;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
-use smooth_core::{calc, quickadd, search};
+use smooth_core::{calc, quickadd, scenes, search};
 
 /// Pages of Windows settings people look for, with words they might type.
 const PAGES: &[(&str, &str, char)] = &[
@@ -90,7 +90,11 @@ pub fn pins_changed(st: &mut State) {
 pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
     let dir = std::path::Path::new(&f.path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, Act::Url(f.path.clone()), 60);
-    h.more = vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())), (g::COPY, tr("Copy the path"), Act::Copy(f.path.clone()))];
+    h.more = vec![
+        (g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())),
+        (g::COPY, tr("Copy the path"), Act::Copy(f.path.clone())),
+        (g::LOCK, tr("What is using it?"), Act::Holders(f.path.clone())),
+    ];
     h
 }
 
@@ -139,7 +143,30 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 13] = [
+    if let Some(name) = scenes::asked(q) {
+        // Those that are there come with the others below.
+        let n = st.wins.iter().filter(|w| !w.minimized).count() as u64;
+        v.push(match name {
+            "" => hit(tr("Save the open windows as a scene"), tr("Write its name after the word"), IconRef::Glyph(g::LAYOUT), tr("Scene"), Act::None, 960),
+            _ => hit(&tr("Save scene: {}").replace("{}", name), &smooth_core::i18n::plural(n, "window", "windows"), IconRef::Glyph(g::LAYOUT), tr("Scene"), Act::SaveScene(name.into()), 960),
+        });
+    }
+    for s in &st.scenes {
+        if let Some(n) = search::score(q, &s.name).max(scenes::asked(q).filter(|n| s.name.to_lowercase().starts_with(&n.to_lowercase())).map(|_| 980)) {
+            let mut h = hit(&s.name, &smooth_core::i18n::plural(s.seats.len() as u64, "window", "windows"), IconRef::Glyph(g::LAYOUT), tr("Scene"), Act::Scene(s.name.clone()), n + 20);
+            h.more = vec![(g::DELETE, tr("Delete"), Act::DeleteScene(s.name.clone()))];
+            v.push(h);
+        }
+    }
+    for (n, c) in st.closed.iter().enumerate() {
+        let its = c.folder.as_ref().and_then(|_| search::score(q, &c.name));
+        if let Some(s) = search::score(q, tr("Open again")).max(search::score(q, "Reopen")).max(its) {
+            // Not the picture of the folder: whatever has one of a file goes when the search on the disk answers.
+            let icon = IconRef::App(c.app.clone());
+            v.push(hit(&c.name, c.folder.as_deref().unwrap_or_default(), icon, tr("Open again"), Act::Reopen(n), s - n as i32));
+        }
+    }
+    let commands: [(&'static str, char, Act); 16] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -153,9 +180,13 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Colour picker", g::PICKER, Act::ColorPicker),
         ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
         ("Weather", g::SUN, Act::Open(What::Weather)),
+        ("Record the screen", g::FILM, Act::Record(false)),
+        ("Record a GIF", g::FILM, Act::Record(true)),
+        ("Stop recording", g::STOP, Act::Record(false)),
     ];
     for (name, glyph, act) in commands {
-        if name == "Weather" && st.weather.is_none() {
+        let filming = st.recording.is_some();
+        if name == "Weather" && st.weather.is_none() || name.starts_with("Record ") && filming || name == "Stop recording" && !filming {
             continue;
         }
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
@@ -268,6 +299,14 @@ mod tests {
         assert!(all.len() > 300);
         let missing: Vec<_> = all.iter().filter(|t| !smooth_core::i18n::known(t)).collect();
         assert!(missing.is_empty(), "{missing:?}");
+    }
+    #[test]
+    fn closed_folders_outlive_the_search_on_the_disk() {
+        let mut st = state();
+        st.closed = vec![crate::desk::Closed { app: smooth_core::tasks::EXPLORER.into(), folder: Some(r"C:\Trip".into()), name: "Trip".into() }];
+        let all = results(&st, "trip");
+        let hit = all.iter().find(|h| matches!(h.act, Act::Reopen(0))).unwrap();
+        assert!(!matches!(hit.icon, IconRef::File(_)));
     }
     #[test]
     fn the_web_is_always_an_option() {

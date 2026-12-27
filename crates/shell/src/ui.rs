@@ -73,6 +73,9 @@ pub mod g {
     pub const CODE: char = '\u{E943}';
     pub const HOME: char = '\u{E80F}';
     pub const HIDE: char = '\u{ED1A}';
+    pub const SHRINK: char = '\u{E73F}';
+    pub const FILM: char = '\u{E714}';
+    pub const LAYOUT: char = '\u{E737}';
     pub const WINDOW: char = '\u{E8A7}';
     pub const FOCUS: char = '\u{F272}';
     pub const TODO: char = '\u{E9D5}';

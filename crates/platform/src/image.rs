@@ -148,6 +148,65 @@ pub fn save_png(path: &std::path::Path, p: &Pixels) -> Result<()> {
     }
 }
 
+/// `quality` from 0 to 1. What can be seen through becomes white.
+fn jpeg(p: &Pixels, quality: f32) -> Result<Vec<u8>> {
+    use windows::Win32::System::Com::StructuredStorage::*;
+    use windows::Win32::System::Variant::VARIANT;
+    let bgr: Vec<u8> = p.bgra.as_chunks::<4>().0.iter().flat_map(|q| [0, 1, 2].map(|i| q[i].saturating_add(255 - q[3]))).collect();
+    unsafe {
+        let f = wic()?;
+        let bmp = f.CreateBitmapFromMemory(p.w, p.h, &GUID_WICPixelFormat24bppBGR, p.w * 3, &bgr)?;
+        let s = windows::Win32::UI::Shell::SHCreateMemStream(None).ok_or(Error::from(E_OUTOFMEMORY))?;
+        let e = f.CreateEncoder(&GUID_ContainerFormatJpeg, std::ptr::null())?;
+        e.Initialize(&s, WICBitmapEncoderNoCache)?;
+        let (mut fr, mut how) = (None, None);
+        e.CreateNewFrame(&mut fr, &mut how)?;
+        let (fr, how) = (fr.ok_or(Error::from(E_FAIL))?, how.ok_or(Error::from(E_FAIL))?);
+        let mut name: Vec<u16> = "ImageQuality\0".encode_utf16().collect();
+        how.Write(1, &PROPBAG2 { pstrName: PWSTR(name.as_mut_ptr()), ..Default::default() }, &VARIANT::from(quality))?;
+        fr.Initialize(&how)?;
+        fr.SetSize(p.w, p.h)?;
+        let mut fmt = GUID_WICPixelFormat24bppBGR;
+        fr.SetPixelFormat(&mut fmt)?;
+        fr.WriteSource(&bmp, std::ptr::null())?;
+        fr.Commit()?;
+        e.Commit()?;
+        let mut len = 0;
+        s.Seek(0, STREAM_SEEK_END, Some(&mut len))?;
+        s.Seek(0, STREAM_SEEK_SET, None)?;
+        let (mut out, mut n) = (vec![0u8; len as usize], 0);
+        s.Read(out.as_mut_ptr().cast(), len as u32, Some(&mut n)).ok()?;
+        out.truncate(n as usize);
+        Ok(out)
+    }
+}
+/// A JPEG of at most `most` bytes: as good as fits, and smaller only where that is not enough.
+pub fn squeeze(p: &Pixels, most: usize) -> Option<Vec<u8>> {
+    // Below this quality small letters fall apart.
+    let (least, best) = (0.5, 0.92);
+    let mut k = 1.0;
+    while p.w.min(p.h) as f32 * k >= 32.0 {
+        let small = if k < 1.0 { p.shrink((p.w as f32 * k) as u32, (p.h as f32 * k) as u32) } else { p.clone() };
+        let fits = |q: f32| jpeg(&small, q).ok().filter(|b| b.len() <= most);
+        if let Some(b) = fits(best) {
+            return Some(b);
+        }
+        if let Some(mut good) = fits(least) {
+            let (mut low, mut high) = (least, best);
+            for _ in 0..4 {
+                let q = (low + high) / 2.0;
+                match fits(q) {
+                    Some(b) => (good, low) = (b, q),
+                    None => high = q,
+                }
+            }
+            return Some(good);
+        }
+        k *= 0.8;
+    }
+    None
+}
+
 /// Pixels of a GDI bitmap. Frees nothing.
 pub fn from_hbitmap(b: HBITMAP) -> Option<Pixels> {
     unsafe {
@@ -244,6 +303,22 @@ mod tests {
         let t = trim(p);
         assert_eq!((t.w, t.h), (16, 16));
         assert_eq!(t.bgra.as_chunks::<4>().0.iter().filter(|q| q[3] == 255).count(), 8 * 16);
+    }
+    #[test]
+    fn squeezing_keeps_the_promise() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        // Noise is the hardest there is.
+        let mut n = 7u32;
+        let bgra = (0..400 * 300).flat_map(|_| {
+            n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            [(n >> 8) as u8, (n >> 16) as u8, (n >> 24) as u8, 255]
+        });
+        let p = Pixels { w: 400, h: 300, bgra: bgra.collect() };
+        let size = |most: usize| squeeze(&p, most).map(|b| (b.len(), decode(&b, 0).unwrap().w));
+        let (large, small) = (size(1 << 20).unwrap(), size(20_000).unwrap());
+        assert_eq!(large.1, 400);
+        assert!(small.0 <= 20_000 && small.0 > 8000 && small.1 < 400, "{small:?}");
+        assert_eq!(size(100), None);
     }
     #[test]
     fn blur_keeps_brightness() {

@@ -3,6 +3,27 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.10.0
+
+### New
+
+- *Paste as…* for a copied text: without formatting, in capital or small letters, in one line, or as a list.
+- A screenshot has three new buttons: cover what is private in it (mail addresses, phone numbers, cards, keys), make it small enough to send, and keep it in front of all windows. Look at a covered picture before you send it: what Windows cannot read stays visible.
+- *Record the screen* and *Record a GIF* in Start: drag over the part you want to show. The pill stops it, and the film waits there to be dragged into a chat. Without sound.
+- Scenes: arrange your windows and type "scene Study" in Start to save them. Type its name later, and the programs open where they were.
+- *Open again* in Start and in the menu of the bar brings back the program or folder that was closed last.
+- Windows return to their places when a screen is connected again.
+- The pill says when a command in a terminal is done after half a minute or more, and whether it has failed.
+- Music goes down while a program that uses the microphone plays sound, and up again afterwards.
+- *What is using it?* in the menu of a file or folder shows which program keeps you from deleting it.
+- The pill says when a program has put itself into autostart.
+- The panel of the disks tells where the space went in the last week.
+- The pill can say when the checks of a pull request or a repository fail, and when a pull request is merged. Switch it on under Settings → Notifications; it needs the program `gh`.
+
+### Fixed
+
+- Two copies of Smooth no longer lie on top of each other.
+
 ## 0.9.0
 
 ### New

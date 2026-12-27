@@ -3,6 +3,7 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_core::forms::Form;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
@@ -28,6 +29,15 @@ pub fn question(st: &State, id: &str) -> String {
         _ => st.app_name(id),
     };
     tr("Uninstall {}?").replace("{}", &name)
+}
+fn shape(f: Form) -> &'static str {
+    match f {
+        Form::Plain => tr("Plain text"),
+        Form::Upper => tr("CAPITAL LETTERS"),
+        Form::Lower => tr("small letters"),
+        Form::Line => tr("In one line"),
+        Form::List => tr("As a list"),
+    }
 }
 fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
     let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
@@ -85,12 +95,33 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             vec![Some(first), None, bad(g::DELETE, tr("Uninstall"), Act::Uninstall(id.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::File(path) => {
-            vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
+            vec![
+                i(g::WINDOW, tr("Open"), Act::Url(path.clone())),
+                i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())),
+                i(g::COPY, tr("Copy the path"), Act::Copy(path.clone())),
+                i(g::LOCK, tr("What is using it?"), Act::Holders(path.clone())),
+            ]
+        }
+        Menu::Holders(path) => {
+            let first = Item { glyph: QUESTION, label: format!("{}: {}", tr("In use"), std::path::Path::new(path).file_name().unwrap_or_default().to_string_lossy()), act: Act::None, bad: false };
+            let mut v = vec![Some(first), None];
+            // A menu has to fit on the screen.
+            for h in st.holders.iter().take(12) {
+                // One with a window may ask whether to save something.
+                v.push(match st.wins.iter().find(|w| w.pid == h.pid) {
+                    Some(w) => i(g::CLOSE, &tr("Close {}").replace("{}", &h.name), Act::CloseWindow(w.hwnd)),
+                    None => bad(g::STOP, &tr("End {}").replace("{}", &h.name), Act::EndProcess(h.pid)),
+                });
+            }
+            v
         }
         Menu::Bar => {
             let mut v = vec![];
             if st.update.newer().is_some() {
                 v = vec![i(g::DOWNLOAD, tr("Update Smooth"), Act::Open(What::Update)), None];
+            }
+            if let Some(c) = st.closed.first() {
+                v.extend([i(g::RESTART, &tr("Open again: {}").replace("{}", &c.name), Act::Reopen(0)), None]);
             }
             v.extend([
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
@@ -118,6 +149,14 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let first = Item { glyph: QUESTION, label: format!("{}: {}", tr("Daily limit"), st.app_name(id)), act: Act::None, bad: false };
             let mut v = vec![Some(first), None, line(None)];
             v.extend([15, 30, 45, 60, 90, 120, 180].map(|m| line(Some(m))));
+            v
+        }
+        Menu::PasteAs(id) => Form::ALL.map(|f| i(NONE, shape(f), Act::PasteAs(*id, f))).into(),
+        Menu::Squeeze(path) => {
+            let first = Item { glyph: QUESTION, label: tr("No larger than").into(), act: Act::None, bad: false };
+            let mut v = vec![Some(first), None];
+            // The same steps `bytes` counts in, so what is promised is what will be shown.
+            v.extend([5 << 20, 2 << 20, 1 << 20, 500 << 10, 200 << 10].map(|n: usize| i(NONE, &bytes(n as u64), Act::Squeeze(path.clone(), n))));
             v
         }
         Menu::Language => {
@@ -171,16 +210,27 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                     if let Some(f) = f.first() {
                         v.push(i(g::WINDOW, tr("Open"), Act::Url(f.clone())));
                         v.push(i(g::FOLDER, tr("Show in folder"), Act::Reveal(f.clone())));
+                        if smooth_core::stash::is_picture(f) {
+                            v.push(i(g::SHRINK, tr("Make it smaller…"), Act::Open(What::Menu(Menu::Squeeze(f.clone())))));
+                            v.push(i(g::LAYOUT, tr("Keep in front of all windows"), Act::PinUp(f.clone())));
+                        }
+                        v.push(i(g::LOCK, tr("What is using it?"), Act::Holders(f.clone())));
                     }
                 }
-                StashKind::Text(_) if x.link().is_some() => v.extend(x.link().map(|l| i(g::GLOBE, tr("Open link"), Act::Url(l.into())))),
+                StashKind::Text(_) => {
+                    v.push(i(g::PASTE, tr("Paste as…"), Act::Open(What::Menu(Menu::PasteAs(*id)))));
+                    v.extend(x.link().map(|l| i(g::GLOBE, tr("Open link"), Act::Url(l.into()))));
+                }
                 StashKind::Image(p) => v.extend([
                     i(g::WINDOW, tr("Open"), Act::Url(p.clone())),
                     i(g::TEXT, tr("Copy the text"), Act::ReadText(p.clone())),
                     i(g::EDIT, tr("Draw on it"), Act::Edit(p.clone())),
+                    i(g::HIDE, tr("Cover what is private"), Act::Redact(p.clone())),
+                    i(g::SHRINK, tr("Make it smaller…"), Act::Open(What::Menu(Menu::Squeeze(p.clone())))),
+                    i(g::LAYOUT, tr("Keep in front of all windows"), Act::PinUp(p.clone())),
                     i(g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone())),
                 ]),
-                _ => {}
+                StashKind::Code { .. } => {}
             }
             if v.last().is_some_and(|l| l.is_some()) {
                 v.push(None);

@@ -202,7 +202,7 @@ impl Stash {
     const PICTURE_BYTES: u64 = 400_000_000;
     const TEXT_BYTES: u64 = 1_500_000;
 
-    /// The same thing copied again moves up. Returns image files that fell out.
+    /// The same thing copied again moves up. Returns the files of what fell out.
     pub fn push(&mut self, kind: StashKind, at: i64, picture: Option<Picture>) -> Vec<String> {
         let mut new = match self.items.iter().position(|x| x.kind == kind) {
             Some(i) => self.items.remove(i),
@@ -231,6 +231,14 @@ impl Stash {
                 _ => return images(&gone),
             }
         }
+    }
+    /// Does anything in the list still need this file?
+    pub fn uses(&self, path: &str) -> bool {
+        self.items.iter().any(|i| match &i.kind {
+            StashKind::Image(f) => f == path,
+            StashKind::Files(f) => f.iter().any(|f| f == path),
+            _ => false,
+        })
     }
     pub fn get(&self, id: u64) -> Option<&StashItem> {
         self.items.iter().find(|i| i.id == id)
@@ -267,11 +275,13 @@ impl Stash {
     }
 }
 
+/// The files behind them. Which of those are ours to delete is for others to say.
 fn images(v: &[StashItem]) -> Vec<String> {
     v.iter()
-        .filter_map(|i| match &i.kind {
-            StashKind::Image(f) => Some(f.clone()),
-            _ => None,
+        .flat_map(|i| match &i.kind {
+            StashKind::Image(f) => vec![f.clone()],
+            StashKind::Files(f) => f.clone(),
+            _ => vec![],
         })
         .collect()
 }
