@@ -20,8 +20,13 @@ those who use Smooth: what they will notice, in plain words.
 - The panel of the disks tells where the space went in the last week.
 - The pill can say when the checks of a pull request or a repository fail, and when a pull request is merged. Switch it on under Settings → Notifications; it needs the program `gh`.
 
+### Better
+
+- *Where Claude goes*: click a day to see its projects alone, and once more for all seven.
+
 ### Fixed
 
+- A project no longer counts as worked on because Claude has read a file of it or used a tool from there.
 - Two copies of Smooth no longer lie on top of each other.
 
 ## 0.9.0

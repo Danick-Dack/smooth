@@ -318,21 +318,31 @@ fn work(ui: &mut Ui, r: Rect) {
     ui.card(r);
     let mut q = r.inset(15.0, 13.0);
     let mut head = q.cut_top(26.0);
-    ui.right(tr("7 days"), head.cut_right(80.0), 12.0, 400, c.faint);
+    let today = st.today();
+    let day = |i: usize| today.add(i as i64 - 6);
+    let when = st.work_day.map_or(tr("7 days").into(), |i| smooth_core::i18n::long_date(day(i)));
+    ui.right(&when, head.cut_right(170.0), 12.0, 400, if st.work_day.is_some() { c.dim } else { c.faint });
     ui.text(tr("Where Claude goes"), head, 13.5, 600, c.text);
     let chart = q.cut_top(74.0);
     let names = q.cut_top(24.0);
-    let today = st.today();
     for (i, (b, n)) in chart.columns(7, 8.0).into_iter().zip(names.columns(7, 8.0)).enumerate() {
-        let (v, now) = (st.work.days[i], i == 6);
+        let (v, now) = (st.work.days[i], i == st.work_day.unwrap_or(6));
         ui.p.fill(b, 7.0, c.track);
         if v > 0.0 {
             let h = (b.h * v).max(7.0);
             ui.p.fill(rect(b.x, b.bottom() - h, b.w, h), 7.0, if now { c.accent } else { c.accent.alpha(0.5) });
         }
-        ui.center(smooth_core::i18n::weekday_short(today.add(i as i64 - 6).weekday()), n, 11.5, if now { 600 } else { 400 }, if now { c.text } else { c.faint });
+        // The same day again: back to all of them.
+        let (all, on) = (rect(b.x, b.y, b.w, n.bottom() - b.y), st.work_day == Some(i));
+        ui.spot(all, &smooth_core::i18n::long_date(day(i)), 9.0, Act::WorkDay((!on).then_some(i))).role = Role::Radio(on);
+        ui.center(smooth_core::i18n::weekday_short(day(i).weekday()), n, 11.5, if now { 600 } else { 400 }, if now { c.text } else { c.faint });
     }
-    for (name, share) in st.work.projects.iter().take(PROJECTS) {
+    // As high as for the week, or the days would move away from the pointer.
+    let projects = st.work_day.map_or(&st.work.projects, |i| &st.work.each[i]);
+    if projects.is_empty() {
+        ui.text(tr("Nothing recorded that day"), q.cut_top(30.0), 12.5, 400, c.faint);
+    }
+    for (name, share) in projects.iter().take(PROJECTS) {
         let mut l = q.cut_top(30.0);
         let mut t = l.cut_top(20.0);
         ui.right(&percent(*share), t.cut_right(44.0), 12.5, 600, c.text);

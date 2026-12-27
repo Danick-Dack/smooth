@@ -262,6 +262,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
+        "ai-day" | "ai-empty" => {
+            st.work_day = Some(if name == "ai-day" { 3 } else { 2 });
+            What::Widget(Island::Ai)
+        }
         "tip" => What::Tip("Visual Studio Code".into()),
         "welcome0" => What::Welcome(0),
         "welcome1" => What::Welcome(1),
@@ -746,6 +750,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.work = smooth_core::work::Week {
         days: [0.35, 0.2, 0.0, 0.62, 1.0, 0.44, 0.7],
         projects: [("smooth", 0.41), ("qadam", 0.27), ("tugquiz", 0.16), ("portfolio", 0.09), ("site-core", 0.05)].map(|(n, v)| (n.into(), v)).into(),
+        each: std::array::from_fn(|i| if i == 2 { vec![] } else { vec![("qadam".into(), 0.72), ("smooth".into(), 0.28)] }),
     };
     st.github = (0..200).map(|i| (day.add(i - 199), [0, 2, 1, 3, 4, 0, 1][(i * i) as usize % 7], (i * i) as u32 % 7 * 2)).map(|(d, l, n)| (d, l, if l == 0 { 0 } else { n.max(1) })).collect();
     for d in 0..7 {

@@ -1910,6 +1910,7 @@ impl App {
             }
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
+                self.st.work_day = None;
                 self.screen_time();
             }
             What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {

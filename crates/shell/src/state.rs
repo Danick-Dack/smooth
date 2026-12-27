@@ -258,6 +258,8 @@ pub enum Act {
     TrayMenu(usize),
     Wallpaper(String),
     ScreenDay(i64),
+    /// What Claude did on one of the seven days, or on all.
+    WorkDay(Option<usize>),
     Url(String),
     Reveal(String),
     Copy(String),
@@ -505,6 +507,8 @@ pub struct State {
     pub claude_hooks: bool,
     /// What the plan of Claude went to.
     pub work: smooth_core::work::Week,
+    /// The one of its days that is looked at.
+    pub work_day: Option<usize>,
     /// The words of a song: artist, title, and the lines.
     pub lyrics: Option<((String, String), smooth_core::lyrics::Lines)>,
     pub autostart: bool,
@@ -591,6 +595,7 @@ impl State {
             sort: Sort::All,
             selected: 0,
             screen_day: 0,
+            work_day: None,
             wifi_ask: None,
             switch: vec![],
             monitor: 0,

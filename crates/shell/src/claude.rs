@@ -192,7 +192,7 @@ pub fn work(link: &Link) {
                 continue;
             }
             let key = p.to_string_lossy().into_owned();
-            let mut t = was.get(&key).filter(|t| t.read <= len).cloned().unwrap_or_default();
+            let mut t = was.get(&key).filter(|t| t.read <= len && t.rule == work::RULE).cloned().unwrap_or(Tally { rule: work::RULE, ..Default::default() });
             if t.read < len {
                 let _ = go_on(&p, &mut t);
             }
