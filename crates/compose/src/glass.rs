@@ -121,20 +121,8 @@ pub struct Glass {
 
 /// How wide the lines of a liquid edge are, and how bright. Half of each lies outside and is cut off. There are many
 /// faint ones, or the eye would see steps.
-const EDGE: [(f32, f32); 12] = [
-    (2.0, 0.10),
-    (4.0, 0.06),
-    (6.0, 0.045),
-    (8.0, 0.035),
-    (11.0, 0.028),
-    (14.0, 0.022),
-    (17.0, 0.018),
-    (20.0, 0.014),
-    (24.0, 0.011),
-    (28.0, 0.009),
-    (32.0, 0.007),
-    (36.0, 0.005),
-];
+const EDGE: [(f32, f32); 12] =
+    [(2.0, 0.10), (4.0, 0.06), (6.0, 0.045), (8.0, 0.035), (11.0, 0.028), (14.0, 0.022), (17.0, 0.018), (20.0, 0.014), (24.0, 0.011), (28.0, 0.009), (32.0, 0.007), (36.0, 0.005)];
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
 
