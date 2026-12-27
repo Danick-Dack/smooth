@@ -233,6 +233,8 @@ pub struct App {
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
     apps_at: Option<Instant>,
+    /// When the rates of money were asked for.
+    rates_at: Option<Instant>,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
     /// About updates, from one run to the next.
@@ -336,6 +338,7 @@ impl App {
             taking: None,
             reveal: false,
             apps_at: None,
+            rates_at: None,
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
@@ -469,6 +472,10 @@ impl App {
             for s in &mut self.screens {
                 let _ = s.refresh(&self.st, self.motion, &self.shown, topic::ALL);
             }
+        }
+        if self.st.rates_wanted.take() && self.rates_at.is_none_or(|t| t.elapsed().as_secs() > 3600) {
+            self.rates_at = Some(Instant::now());
+            jobs::rates(&self.link);
         }
         let wanted: Vec<String> = self.st.wanted.borrow_mut().drain().collect();
         self.take_off();
@@ -1141,6 +1148,14 @@ impl App {
             Msg::Events(v) => {
                 st.events = v;
                 self.dirty |= topic::AGENDA;
+            }
+            Msg::Rates(r) => {
+                if r.is_none() {
+                    self.rates_at = None;
+                }
+                st.rates = r;
+                self.refresh_search();
+                self.dirty |= topic::SEARCH;
             }
             Msg::Github(v) => {
                 st.github = v;

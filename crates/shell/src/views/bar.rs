@@ -577,7 +577,15 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(18.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
             f.gap(9.0);
-            f.text(&greeting(st), 13.5, 600, c.text);
+            match st.days_until() {
+                Some((title, days)) => {
+                    let w = f.sh.measure(title, 13.5, 600, None).0.min(220.0).ceil() + 1.0;
+                    f.add(w, |ui, r| ui.text(title, r, 13.5, 600, c.text));
+                    f.gap(8.0);
+                    f.text(&if days == 0 { tr("today").to_string() } else { plural(days as u64, "day", "days") }, 12.5, 400, c.dim);
+                }
+                None => f.text(&greeting(st), 13.5, 600, c.text),
+            }
             f.gap(20.0);
         }
         Pill::Agents => {

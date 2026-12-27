@@ -3,6 +3,23 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.9.0
+
+### New
+
+- A copied link has a QR code for your phone: Win+V, then choose the link. Take a screenshot of a QR code, and the pill says what is in it.
+- A download waits in the pill once it is complete: open it, show it in its folder or drag it where you need it.
+- "Remind me in 20 min to call Ola" or "напомни завтра в 9 отчёт" in Start. The clock next to a message brings it back in ten minutes.
+- The pill says when something in your calendars begins, and has a button to join a video call.
+- Daily limits for apps: right-click an app on the bar. The pill says when five minutes are left and when the time is up.
+- After a focus session the pill says who wrote in the meantime. Screen time shows this week and the last one.
+- Start converts units and money: "5 кг в фунтах", "10 miles to km", "100$ в тенге". The rates come from open.er-api.com, and only when you ask.
+- The pill counts the days until something important: open the day in the calendar and click the pin next to the event.
+
+### Fixed
+
+- An app that was opened right after it was installed no longer keeps a letter for an icon.
+
 ## 0.8.0
 
 ### New

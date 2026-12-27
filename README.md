@@ -173,6 +173,7 @@ else talks to the network only once you switch it on:
 |---|---|
 | New versions | nothing about you or your computer, to [GitHub](https://github.com/fursonek/smooth/releases) |
 | Weather | what you type to find your town, then its coordinates, to [Open-Meteo](https://open-meteo.com) |
+| Money in search | nothing about you: the list of rates from [open.er-api.com](https://www.exchangerate-api.com), at most twice a day and only when you convert money |
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |
 | AI plan limits | the `https://` addresses you add, if any. Claude Code, if it is installed, is asked for its `/usage` and talks to Anthropic itself |

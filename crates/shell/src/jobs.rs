@@ -56,6 +56,7 @@ pub enum Msg {
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
+    Rates(Option<smooth_core::convert::Rates>),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
@@ -345,6 +346,22 @@ pub fn weather(link: &Link, t: &Town) {
     );
     let link = link.clone();
     thread("weather", move || link.send(Msg::Weather(os::web::get(&url).ok().and_then(|j| feeds::weather(&j)))));
+}
+/// What money is worth. Twice a day is enough; without a network the last answer has to do.
+pub fn rates(link: &Link) {
+    let link = link.clone();
+    thread("rates", move || {
+        use smooth_core::convert::Rates;
+        let file = data_dir().join("rates.json");
+        let kept: Rates = smooth_core::store::load(&file);
+        let now = os::util::now();
+        let fresh = (0..12 * 3600).contains(&(now - kept.at));
+        let new = if fresh { None } else { os::web::get("https://open.er-api.com/v6/latest/USD").ok().and_then(|t| Rates::parse(&t, now)) };
+        if let Some(r) = &new {
+            let _ = smooth_core::store::save(&file, r);
+        }
+        link.send(Msg::Rates(new.or(Some(kept)).filter(|r| !r.rates.is_empty())));
+    });
 }
 pub fn towns(link: &Link, name: &str) {
     // It knows `zh`, but not `zh-tw`.

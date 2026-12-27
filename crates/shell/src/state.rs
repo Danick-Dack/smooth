@@ -213,6 +213,8 @@ pub enum Act {
     Day(Date),
     Month,
     EventDelete(usize),
+    /// Count the days until it, or stop that.
+    EventCount(usize),
     Field(Field),
     Submit(Field),
     Slide(Slide),
@@ -440,6 +442,9 @@ pub struct State {
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
+    /// What money is worth, once somebody has asked, and whether somebody is asking.
+    pub rates: Option<smooth_core::convert::Rates>,
+    pub rates_wanted: std::cell::Cell<bool>,
 
     // The interface itself.
     pub tab: Tab,
@@ -532,6 +537,8 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             timer: None,
+            rates: None,
+            rates_wanted: Default::default(),
             tab: Tab::Stash,
             day: Date::of(now),
             month: false,
@@ -726,6 +733,11 @@ impl State {
         v.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
         v
     }
+    /// The next thing whose days are counted: its title, and how many are left.
+    pub fn days_until(&self) -> Option<(&str, i64)> {
+        let left = |e: &OwnEvent| Date::of(e.start).days() - self.today().days();
+        self.own.iter().filter(|e| e.counted && left(e) >= 0).min_by_key(|e| e.start).map(|e| (e.title.as_str(), left(e)))
+    }
     pub fn unread(&self) -> usize {
         self.notes.len()
     }
@@ -772,7 +784,7 @@ mod tests {
     fn the_pill_shows_events_of_your_own() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let d = Date::new(2026, 12, 24);
-        let own = |title: &str, start| OwnEvent { title: title.into(), start };
+        let own = |title: &str, start| OwnEvent { title: title.into(), start, counted: false };
         st.now = d.at(14 * 60 + 30);
         st.own = vec![own("Later", d.at(16 * 60)), own("Dentist", d.at(15 * 60))];
         assert_eq!(st.pill(), Pill::Next(d.at(15 * 60), "Dentist".into(), None));

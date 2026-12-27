@@ -88,6 +88,9 @@ pub struct Todo {
 pub struct OwnEvent {
     pub title: String,
     pub start: i64,
+    /// The pill counts the days until then.
+    #[serde(default)]
+    pub counted: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

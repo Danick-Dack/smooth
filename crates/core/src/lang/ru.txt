@@ -600,3 +600,4 @@ Daily limit reached = Лимит на сегодня исчерпан
 Meanwhile: {} = За это время: {}
 {} this week = {} за неделю
 {} last week = {} за прошлую
+Count the days in the pill = Считать дни в капсуле

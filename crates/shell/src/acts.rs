@@ -285,6 +285,13 @@ impl App {
                 }
                 self.events_changed();
             }
+            Act::EventCount(i) => {
+                if let Some(e) = self.st.own.get_mut(i) {
+                    e.counted ^= true;
+                }
+                self.events_changed();
+                self.dirty |= topic::PILL;
+            }
             Act::Field(f) => self.set_field(Some(f)),
             Act::Submit(f) => self.submit(f),
             Act::Result(i) => {
@@ -572,7 +579,7 @@ impl App {
         self.dirty |= topic::LISTS;
     }
     fn remind(&mut self, title: String, start: i64) {
-        self.st.own.push(OwnEvent { title, start });
+        self.st.own.push(OwnEvent { title, start, counted: false });
         self.events_changed();
     }
     fn events_changed(&mut self) {
@@ -603,7 +610,7 @@ impl App {
                         self.todos_changed();
                     }
                     (_, m) => {
-                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)) });
+                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)), counted: false });
                         self.events_changed();
                         if f == Field::Todo {
                             self.st.day = day;

@@ -415,6 +415,15 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         ui.text(&when, r.cut_left(62.0), 12.5, 600, c.dim);
         if let Some(k) = own {
             ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::EventDelete(*k));
+            if st.day > today {
+                let on = st.own.get(*k).is_some_and(|e| e.counted);
+                let q = r.cut_right(30.0).center(26.0, 26.0);
+                if on {
+                    ui.p.fill(q, 13.0, c.accent.alpha(0.2));
+                }
+                let s = ui.icon_button(q, g::PIN, tr("Count the days in the pill"), Act::EventCount(*k));
+                (s.role, s.tip) = (Role::Toggle(on), Some(tr("Count the days in the pill").into()));
+            }
         }
         if i == 3 && list.len() > 4 {
             ui.right(&format!("+{}", list.len() - 4), r.cut_right(34.0).inset(6.0, 0.0), 12.0, 600, c.dim);

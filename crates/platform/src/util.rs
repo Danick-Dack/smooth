@@ -276,6 +276,13 @@ pub fn foreground(w: HWND) {
     }
 }
 
+/// The money of the region Windows is set to, such as `KZT`.
+pub fn currency() -> String {
+    use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SINTLSYMBOL};
+    let mut b = [0u16; 16];
+    let n = unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_SINTLSYMBOL, Some(&mut b)) };
+    String::from_utf16_lossy(&b[..(n.max(4) as usize - 1).min(3)])
+}
 pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     let r = std::thread::Builder::new().name(name.into()).stack_size(512 * 1024).spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);

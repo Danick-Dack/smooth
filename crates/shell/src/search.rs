@@ -94,6 +94,21 @@ pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
     h
 }
 
+fn converted(st: &State, q: &str) -> Option<Hit> {
+    use smooth_core::convert::{self, Ask};
+    let (value, sign, sub) = match convert::read(q, smooth_platform::util::decimal_comma())? {
+        Ask::Unit(v, sign) => (v, sign.to_string(), q.to_string()),
+        Ask::Money(n, from, to) => {
+            let home = smooth_platform::util::currency();
+            let to = to.unwrap_or_else(|| if from == home { "USD".into() } else { home });
+            st.rates_wanted.set(true);
+            let v = st.rates.as_ref()?.convert(n, &from, &to)?;
+            (v, to, "open.er-api.com".to_string())
+        }
+    };
+    let s = calc::show(convert::round(value));
+    Some(hit(&format!("{s} {sign}"), &sub, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s), 1000))
+}
 /// Everything that can be answered at once. Files arrive later, from `file_hit`.
 pub fn results(st: &State, query: &str) -> Vec<Hit> {
     let q = query.trim();
@@ -106,6 +121,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
     }
     let words: Vec<&str> = q.split_whitespace().collect();
+    v.extend(converted(st, q));
     if let Some(s) = quickadd::timer(q) {
         v.push(hit(&format!("{} {}", tr("Timer"), smooth_core::i18n::exact(s)), "", IconRef::Glyph(g::TIMER), tr("Command"), Act::Timer(s), 990));
     }
@@ -196,6 +212,9 @@ mod tests {
         assert_eq!(first("notep"), "Notepad");
         assert_eq!(first("2+2*3"), "8");
         assert_eq!(first("timer 10"), "Timer 10m");
+        assert_eq!(first("10 miles to km"), "16.09 km");
+        assert!(!st.rates_wanted.get(), "nothing goes online before somebody asks for money");
+        assert!(!first("100 usd in kzt").ends_with("KZT") && st.rates_wanted.get());
         assert_eq!(first("таймер 10"), "Timer 10m");
         assert_eq!(first("таймер 1ч 30м"), "Timer 1h 30m");
         assert_eq!(first("remind me in 20 min to stretch"), "stretch");
