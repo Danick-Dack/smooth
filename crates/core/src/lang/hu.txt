@@ -552,3 +552,6 @@ km/h = km/h
 10 s = 10 mp
 20 s = 20 mp
 Auto = Auto
+Downloaded = Letöltve
+Downloads = Letöltések
+A file waits in the pill once it is complete, to be opened or dragged away = A kész fájl a pirulában vár, megnyitható vagy elhúzható

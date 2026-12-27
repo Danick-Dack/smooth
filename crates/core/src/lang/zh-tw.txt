@@ -554,3 +554,6 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自動
+Downloaded = 已下載
+Downloads = 下載
+A file waits in the pill once it is complete, to be opened or dragged away = 檔案下載完成後會在膠囊列中等待，可開啟或拖走

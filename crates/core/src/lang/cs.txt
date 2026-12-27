@@ -552,3 +552,6 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+Downloaded = Staženo
+Downloads = Stahování
+A file waits in the pill once it is complete, to be opened or dragged away = Hotový soubor počká v pilulce, aby šel otevřít nebo přetáhnout

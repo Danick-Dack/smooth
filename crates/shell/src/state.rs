@@ -280,6 +280,8 @@ pub enum To {
     Sender,
     /// A thread of T3 Code.
     Thread(String),
+    /// A file that was downloaded.
+    File(String),
     Update,
 }
 

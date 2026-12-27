@@ -555,3 +555,6 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+Downloaded = Baixado
+Downloads = Downloads
+A file waits in the pill once it is complete, to be opened or dragged away = O arquivo pronto espera na pílula para ser aberto ou arrastado

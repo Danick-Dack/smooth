@@ -553,3 +553,6 @@ km/h = km/h
 10 s = 10초
 20 s = 20초
 Auto = 자동
+Downloaded = 다운로드 완료
+Downloads = 다운로드
+A file waits in the pill once it is complete, to be opened or dragged away = 완료된 파일이 캡슐에서 기다리며 열거나 끌어다 놓을 수 있습니다

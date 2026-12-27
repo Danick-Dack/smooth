@@ -43,6 +43,9 @@ Type to search, arrows to choose, and <kbd>Enter</kbd> puts it right where you w
 **A screenshot** flies into the pill and waits there for a few seconds. Drag it straight into a chat or a folder, or point at it for a
 closer look and draw on it. If you do nothing, it goes away by itself, and is in the list if you need it later.
 
+**A download** waits in the pill once it is complete: click to open it, drag it into a chat, or show it in its folder. This works for browsers that
+save to the *Downloads* folder of Windows.
+
 ![The clipboard list and a screenshot in the pill](docs/images/clipboard.jpg)
 
 **Start and search** open with the Windows key: apps, Steam games, settings, files, sums, a few words with a meaning
