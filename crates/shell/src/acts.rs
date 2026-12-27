@@ -44,6 +44,10 @@ impl App {
                 if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
                     self.close(false);
                 }
+                // A preview that a menu was asked from stays: the pointer has to leave it for the menu.
+                if at.slot == Slot::Pop {
+                    self.soft = false;
+                }
                 self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
             }
             // It must not take the keyboard from whatever the screenshot is for.
