@@ -63,6 +63,8 @@ pub enum Menu {
     StartApp(String),
     /// Asks first: many uninstallers do not.
     Uninstall(String),
+    /// How long an app is meant to be used in a day.
+    Limit(String),
     File(String),
     Bar,
     Power,
@@ -298,6 +300,8 @@ pub enum To {
     File(String),
     /// Something begins now, maybe with a video call.
     Begins(Option<String>),
+    /// The notifications that came in the meantime.
+    Missed,
     Update,
 }
 

@@ -221,6 +221,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
+        "limits" => {
+            for d in 7..12 {
+                st.screen.add(st.today().add(-d), "Notes", 3600 * d - 9000);
+            }
+            st.cfg.home.limits = st.screen.top(st.today(), 6).iter().take(2).map(|t| t.0.clone()).zip([60, 180]).collect();
+            What::Widget(Island::ScreenTime)
+        }
+        "menu-limit" => {
+            st.cfg.home.limits.insert("Notes".into(), 60);
+            What::Menu(Menu::Limit("Notes".into()))
+        }
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "tip" => What::Tip("Visual Studio Code".into()),

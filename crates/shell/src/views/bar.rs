@@ -134,6 +134,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                         To::Begins(Some(l)) => Act::Url(l.clone()),
                         // It is only put away.
                         To::Begins(None) => Act::NoteOpen(t.note.id),
+                        To::Missed => Act::Open(What::Home),
                         To::Update => Act::Open(What::Update),
                     },
                 )

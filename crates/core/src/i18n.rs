@@ -364,6 +364,14 @@ pub fn span(secs: i64) -> String {
 pub fn exact(secs: i64) -> String {
     duration_units(crate::date::exact(secs))
 }
+/// Whole hours, however many: nobody spends days in front of a screen.
+pub fn hours(secs: i64) -> String {
+    if secs < 3600 {
+        span(secs)
+    } else {
+        duration_units(format!("{}h", (secs + 1800) / 3600))
+    }
+}
 fn duration_units(s: String) -> String {
     let units = &current().head().units;
     s.chars().map(|c| ["d", "h", "m", "s"].iter().position(|u| u.starts_with(c)).and_then(|i| units.get(i)).map_or(c.to_string(), |u| u.to_string())).collect()
@@ -420,6 +428,7 @@ mod tests {
         assert_eq!(plural(5, "account with limits", "accounts with limits"), "5 аккаунтов с лимитами");
         assert_eq!(plural(3, "a thing", "things"), "3 things");
         assert_eq!((span(4 * 3600 + 13 * 60), exact(90)), ("4ч 13м".into(), "1м 30с".into()));
+        assert_eq!((hours(49 * 3600 + 2000), hours(600)), ("50ч".into(), "10м".into()));
 
         set_language("klingon");
         assert_eq!(language_code(), "en");
