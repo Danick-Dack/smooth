@@ -527,6 +527,7 @@ mod tests {
             ("타이머 25", 1500),
             ("zamanlayıcı 90 sn", 90),
             ("hẹn giờ 5 phút", 300),
+            ("temporizator 20 de minute", 1200),
             ("timer", 0),
             ("timers 10", 0),
         ] {
